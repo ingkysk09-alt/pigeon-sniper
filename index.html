@@ -1,0 +1,2638 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<!-- スマホで拡大・縮小されないようにする設定 -->
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#1f2a44">
+<title>鳩スナイパー（仮）</title>
+<style>
+  /* ===== 色や大きさの共通ルール ===== */
+  :root {
+    --main: #3b7dd8;      /* メインの青 */
+    --accent: #ff8a3d;    /* 強調のオレンジ */
+    --text: #2b2f3a;      /* 文字の色 */
+    --sub: #6b7280;       /* うすい文字の色 */
+    --panel: rgba(255, 255, 255, 0.96);
+  }
+
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+    -webkit-tap-highlight-color: transparent; /* タップしたときの青い四角を消す */
+  }
+
+  html, body {
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    position: fixed;          /* 画面がずれたりスクロールしたりしないように固定 */
+    background: #000;
+    touch-action: none;       /* ブラウザの拡大・スクロールを止める */
+    overscroll-behavior: none;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none; /* 長押しメニューを出さない */
+    font-family: system-ui, -apple-system, "Hiragino Sans", "Noto Sans JP", sans-serif;
+    color: var(--text);
+  }
+
+  /* 3Dの街を描く画面と、その上に照準やスコープを描く画面 */
+  #view3d, #overlay2d {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
+    touch-action: none;
+  }
+  #overlay2d { pointer-events: none; } /* さわる操作は下の3D画面で受け取る */
+
+  /* ===== ゲーム中だけ出す表示（HUD＝画面に重ねる情報） ===== */
+  .game-ui { display: none; }
+  body.playing .game-ui { display: flex; }
+
+  #hud {
+    position: fixed;
+    top: calc(env(safe-area-inset-top) + 8px);
+    left: calc(env(safe-area-inset-left) + 12px);
+    right: calc(env(safe-area-inset-right) + 12px);
+    justify-content: center;
+    gap: 8px;
+    pointer-events: none;     /* 上でもドラッグできるように、タッチを素通りさせる */
+  }
+
+  .hud-item {
+    background: rgba(0, 0, 0, 0.5);
+    color: #fff;
+    border-radius: 999px;
+    padding: 6px 14px;
+    font-size: 16px;
+    font-weight: bold;
+    white-space: nowrap;
+  }
+  .hud-item.warn { background: rgba(229, 72, 77, 0.85); }
+
+  /* 丸いボタン（スコープ・撃つ）：半透明の黒に白い線のアイコン */
+  .round-btn {
+    position: fixed;
+    bottom: calc(env(safe-area-inset-bottom) + 18px);
+    border-radius: 50%;
+    border: 2px solid rgba(255, 255, 255, 0.75);
+    background: rgba(18, 22, 30, 0.5);
+    color: #fff;
+    font-size: 12px;
+    font-weight: bold;
+    letter-spacing: 0.05em;
+    font-family: inherit;
+    align-items: center;
+    justify-content: center;
+    flex-direction: column;
+    gap: 3px;
+    touch-action: none;
+    -webkit-backdrop-filter: blur(4px);
+    backdrop-filter: blur(4px);
+    transition: transform 0.08s, border-color 0.15s, background 0.15s;
+  }
+  .round-btn svg { display: block; }
+  .round-btn:active { transform: scale(0.94); }
+
+  #scopeBtn {
+    left: calc(env(safe-area-inset-left) + 22px);
+    width: 84px;
+    height: 84px;
+  }
+  #scopeBtn.on { border-color: #ffb066; background: rgba(255, 138, 61, 0.35); }
+
+  #fireBtn {
+    right: calc(env(safe-area-inset-right) + 22px);
+    width: 100px;
+    height: 100px;
+    border-color: rgba(255, 120, 110, 0.95);
+    background: rgba(200, 50, 50, 0.45);
+  }
+  #fireBtn.reloading { opacity: 0.4; }
+
+  /* 音の ON/OFF（右上の小さいボタン） */
+  #soundBtn {
+    position: fixed;
+    top: calc(env(safe-area-inset-top) + 6px);
+    right: calc(env(safe-area-inset-right) + 12px);
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    border: 2px solid rgba(255, 255, 255, 0.7);
+    background: rgba(18, 22, 30, 0.5);
+    align-items: center;
+    justify-content: center;
+    touch-action: manipulation;
+  }
+
+  /* 「装てん中」の文字（照準の下に出す） */
+  #reloadText {
+    position: fixed;
+    left: 50%;
+    top: calc(50% + 46px);
+    transform: translateX(-50%);
+    background: rgba(0, 0, 0, 0.6);
+    color: #ffd27a;
+    font-size: 15px;
+    font-weight: bold;
+    padding: 4px 12px;
+    border-radius: 999px;
+    pointer-events: none;
+  }
+
+  /* ===== 重ねて出す画面（タイトル・結果・一時停止・横にしてね・エラー） ===== */
+  .overlay {
+    position: fixed;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(20, 30, 55, 0.55);
+    padding: calc(env(safe-area-inset-top) + 10px) calc(env(safe-area-inset-right) + 10px)
+             calc(env(safe-area-inset-bottom) + 10px) calc(env(safe-area-inset-left) + 10px);
+  }
+  .hidden { display: none !important; }
+
+  .panel {
+    background: var(--panel);
+    border-radius: 20px;
+    padding: 18px 26px;
+    width: 92%;
+    max-width: 560px;
+    max-height: 100%;
+    overflow-y: auto;
+    touch-action: pan-y;      /* 画面が低いときだけ、パネルの中はスクロールできる */
+    text-align: center;
+    box-shadow: 0 8px 30px rgba(0, 0, 0, 0.35);
+  }
+  .panel h1 { font-size: 24px; margin-bottom: 8px; }
+  .panel h2 { font-size: 22px; margin-bottom: 8px; }
+
+  .howto {
+    text-align: left;
+    font-size: 14px;
+    line-height: 1.6;
+    margin: 0 auto 10px;
+    max-width: 440px;
+    list-style: none;
+  }
+  .howto li::before { content: "・"; }
+
+  .score-line { font-size: 15px; color: var(--sub); margin-bottom: 10px; }
+  .score-line strong { color: var(--text); font-size: 18px; }
+
+  .big-score { font-size: 44px; font-weight: bold; color: var(--main); line-height: 1.1; }
+  .result-sub { font-size: 16px; margin: 6px 0 4px; }
+  .new-record { color: var(--accent); font-weight: bold; font-size: 18px; margin: 4px 0; }
+  .note { font-size: 12px; color: var(--sub); margin-top: 4px; }
+
+  .btn-row { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; margin-top: 10px; }
+
+  .big-btn {
+    min-height: 52px;
+    min-width: 150px;
+    padding: 0 28px;
+    font-size: 18px;
+    font-weight: bold;
+    font-family: inherit;
+    border: none;
+    border-radius: 999px;
+    background: var(--main);
+    color: #fff;
+    touch-action: manipulation;
+  }
+  .big-btn.secondary { background: #e5e7eb; color: var(--text); }
+  .big-btn:active { transform: scale(0.97); }
+
+  /* 縦向きのときの「横にしてね」は、いちばん上に出す */
+  #rotateOverlay { background: #1f2a44; color: #fff; z-index: 100; flex-direction: column; text-align: center; }
+  #rotateOverlay .phone { font-size: 64px; display: inline-block; animation: turn 2s ease-in-out infinite; }
+  #rotateOverlay p { font-size: 20px; font-weight: bold; margin-top: 16px; }
+  #rotateOverlay small { font-size: 14px; opacity: 0.8; margin-top: 6px; display: block; }
+  @keyframes turn {
+    0%, 30% { transform: rotate(0deg); }
+    60%, 100% { transform: rotate(-90deg); }
+  }
+  #pauseOverlay { z-index: 50; }
+  #errorOverlay { z-index: 200; background: #1f2a44; }
+</style>
+</head>
+<body>
+
+<!-- 3Dの街を描く場所と、照準・スコープを重ねて描く場所 -->
+<canvas id="view3d"></canvas>
+<canvas id="overlay2d"></canvas>
+
+<!-- ゲーム中の表示 -->
+<div id="hud" class="game-ui">
+  <div class="hud-item" id="timeText">残り 120秒</div>
+  <div class="hud-item" id="ammoText">弾 30</div>
+  <div class="hud-item" id="scoreText">点 0</div>
+</div>
+<div id="reloadText" class="hidden">装てん中…</div>
+<button id="scopeBtn" class="round-btn game-ui" type="button" aria-label="スコープ">
+  <!-- スコープのアイコン：丸と十字 -->
+  <svg width="30" height="30" viewBox="0 0 30 30" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+    <circle cx="15" cy="15" r="10"/>
+    <line x1="15" y1="2" x2="15" y2="10"/><line x1="15" y1="20" x2="15" y2="28"/>
+    <line x1="2" y1="15" x2="10" y2="15"/><line x1="20" y1="15" x2="28" y2="15"/>
+  </svg>
+  <span id="scopeLabel">スコープ</span>
+</button>
+<button id="fireBtn" class="round-btn game-ui" type="button" aria-label="撃つ">
+  <!-- 撃つのアイコン：輪の中に点 -->
+  <svg width="34" height="34" viewBox="0 0 34 34" fill="none" stroke="currentColor" stroke-width="2">
+    <circle cx="17" cy="17" r="13"/>
+    <circle cx="17" cy="17" r="6" fill="currentColor" stroke="none"/>
+  </svg>
+  <span>撃つ</span>
+</button>
+<button id="soundBtn" class="game-ui" type="button" aria-label="音のオン・オフ"></button>
+
+<!-- タイトル画面 -->
+<div id="titleOverlay" class="overlay">
+  <div class="panel">
+    <h1>🕊️ 鳩スナイパー（仮）</h1>
+    <ul class="howto">
+      <li>画面をドラッグして街を見わたし、鳩をさがそう</li>
+      <li>左の 🔭 でスコープ（4倍に拡大）。もう一度押すと戻る</li>
+      <li>右の「撃つ」で発射。スコープなしだと少しずれる</li>
+      <li>止まる鳩 100点・歩く鳩 150点・飛ぶ鳩 300点。頭なら2倍、羽やしっぽは少なめ</li>
+      <li>制限時間 <span id="howtoTime">120</span>秒・弾 <span id="howtoAmmo">30</span>発</li>
+    </ul>
+    <p class="score-line">ハイスコア <strong id="titleHigh">0</strong></p>
+    <div class="btn-row">
+      <button id="startBtn" class="big-btn" type="button">スタート</button>
+    </div>
+  </div>
+</div>
+
+<!-- 結果画面 -->
+<div id="resultOverlay" class="overlay hidden">
+  <div class="panel">
+    <h2>結果</h2>
+    <div class="big-score"><span id="resultScore">0</span>点</div>
+    <p class="result-sub" id="resultHits">命中 0 / 0発（命中率 ―）</p>
+    <p class="new-record hidden" id="newRecord">🎉 ハイスコア更新！</p>
+    <p class="score-line">ハイスコア <strong id="resultHigh">0</strong></p>
+    <p class="note hidden" id="saveError">※この環境ではハイスコアを保存できませんでした</p>
+    <div class="btn-row">
+      <button id="retryBtn" class="big-btn" type="button">もう一回</button>
+      <button id="toTitleBtn" class="big-btn secondary" type="button">タイトルへ</button>
+    </div>
+  </div>
+</div>
+
+<!-- 一時停止画面（アプリを切り替えたときなど） -->
+<div id="pauseOverlay" class="overlay hidden">
+  <div class="panel">
+    <h2>一時停止中</h2>
+    <p class="score-line">準備ができたら再開しよう</p>
+    <div class="btn-row">
+      <button id="resumeBtn" class="big-btn" type="button">つづける</button>
+    </div>
+  </div>
+</div>
+
+<!-- 縦向きのときの表示 -->
+<div id="rotateOverlay" class="overlay hidden">
+  <div class="phone">📱</div>
+  <p>スマホを横にしてね</p>
+  <small>横向きで遊ぶゲームです</small>
+</div>
+
+<!-- 3Dが使えないときの表示 -->
+<div id="errorOverlay" class="overlay hidden">
+  <div class="panel">
+    <h2>ゲームを始められませんでした</h2>
+    <p class="score-line" id="errorText">3Dの部品を読み込めませんでした。</p>
+  </div>
+</div>
+
+<!-- 3Dを描くための部品集「three.js」をネットから読み込む（インストール不要） -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+
+<script>
+// =====================================================
+//  設定値（ここの数字を変えると、ゲームのバランスが変わる）
+// =====================================================
+const CONFIG = {
+  TIME_LIMIT: 120,          // 制限時間（秒）
+  MAX_AMMO: 30,             // 弾の数
+  PIGEON_COUNT: 8,          // 街にいる鳩の数
+  PIGEON_MIX: { stand: 4, walk: 2, fly: 2 }, // 鳩の種類の割合（止まる・歩く・飛ぶ）
+  SCORE_STAND: 100,         // 止まっている鳩の点数
+  SCORE_WALK: 150,          // 歩いている鳩の点数
+  SCORE_FLY: 300,           // 飛んでいる鳩の点数（驚いて飛んでいる鳩も）
+
+  FOV: 40,                  // ふつうの見え方の視野の広さ（度）。小さいほど遠くが大きく見える
+  YAW_LIMIT: 180,           // 左右に向ける限界（度）。180 にすると、ぐるっと一周見わたせる
+  PITCH_MIN: -38,           // 下に向ける限界（度）
+  PITCH_MAX: 24,            // 上に向ける限界（度）
+  PIGEON_LEN: 1.8,          // 鳩の大きさ（3D空間での長さ）。ビルの上の鳩がふつうの表示で約12pxに見える大きさ
+  HIT_RATE: 0.45,           // 「かすり」になる範囲の半径（鳩の大きさに対する割合）
+
+  // 当たった部位ごとの点数の倍率（動きの点数 × 倍率。10点単位に丸める）
+  ZONES: {
+    head:  { mult: 2.0, label: 'ヘッドショット！' },
+    body:  { mult: 1.0, label: '' },
+    wing:  { mult: 0.6, label: '羽・しっぽ' },
+    graze: { mult: 0.3, label: 'かすり' },
+  },
+
+  SCOPE_ZOOM: 4,            // スコープの倍率
+  SCOPE_RADIUS_RATE: 0.44,  // スコープの丸窓の半径（画面の短い辺に対する割合）
+  SCOPE_DRAG_SPEED: 0.8,    // スコープ中のドラッグの速さ（1で指と同じ。小さいほどゆっくり）
+
+  RELOAD_TIME: 0.8,         // 装てん時間（秒）
+  NO_SCOPE_SPREAD_PX: 24,   // スコープなしで弾がずれる最大の距離（画面上のピクセル。鳩2羽分くらい）
+  STARTLE_RADIUS: 6,        // 弾の近くの鳩が驚く範囲（鳩何羽分か）
+  FLEE_TIME_MIN: 2,         // 驚いた鳩が飛んでいる時間の最小（秒）
+  FLEE_TIME_MAX: 4,         // 驚いた鳩が飛んでいる時間の最大（秒）
+  RESPAWN_DELAY: 1.2,       // 鳩が消えてから新しい鳩が出るまで（秒）
+
+  WALK_SPEED: 0.9,          // 歩く速さ（1秒あたりの距離）
+  FLY_SPEED: 7,             // 飛ぶ速さ
+  FLEE_SPEED: 14,           // 驚いて逃げる速さ
+
+  BLOOD_EFFECT: true,       // 命中したときに赤い飛び散りを出すか（false にすると羽だけになる）
+  BLOOD_AMOUNT: 70,         // 飛び散る赤い粒の数
+  BLOOD_SPLATS: true,       // 地面に落ちた血の跡を残すか
+  FEATHER_AMOUNT: 60,       // 飛び散る羽の数
+
+  SLOW_TIME: 0.35,          // 命中したとき、動きがゆっくりになる時間（秒）
+  SLOW_RATE: 0.25,          // そのときの速さ（1でふつう。小さいほどゆっくり）
+  RECOIL: 1.2,              // 撃ったときに照準がはねる大きさ（度）
+
+  SOUND_VOLUME: 0.6,        // 効果音の大きさ（0〜1）
+  SOUND_KEY: 'hatoSniper_muted', // 音を消したかどうかを保存するときの名前
+
+  FILL_STEP: 24,            // すき間うめビルの間かく（小さいほどぎっしり。ただし重くなる）
+  FILL_RADIUS: 195,         // すき間うめビルを置く範囲（自分からの距離）
+  SHADOWS: true,            // 影を描くか（重いときは false にすると軽くなる）
+  AUTO_QUALITY: true,       // 動きが重いとき、自動で画質を下げるか
+  TARGET_FPS: 40,           // これより遅いと「重い」と判断する（1秒あたりのコマ数）
+  END_DELAY: 1.0,           // 弾を撃ち切ってから結果画面までの待ち時間（秒）
+  HIGH_SCORE_KEY: 'hatoSniper_highScore', // ハイスコアを保存するときの名前
+};
+
+// =====================================================
+//  画面の部品を取り出しておく
+// =====================================================
+const el = (id) => document.getElementById(id);
+const ui = {
+  timeText: el('timeText'), ammoText: el('ammoText'), scoreText: el('scoreText'),
+  reloadText: el('reloadText'), scopeBtn: el('scopeBtn'), scopeLabel: el('scopeLabel'), fireBtn: el('fireBtn'),
+  titleOverlay: el('titleOverlay'), resultOverlay: el('resultOverlay'),
+  pauseOverlay: el('pauseOverlay'), rotateOverlay: el('rotateOverlay'),
+  titleHigh: el('titleHigh'), resultScore: el('resultScore'), resultHits: el('resultHits'),
+  newRecord: el('newRecord'), resultHigh: el('resultHigh'), saveError: el('saveError'),
+};
+
+// 3Dが使えないときは、理由を表示して止める
+function showFatal(message) {
+  el('errorText').textContent = message;
+  el('errorOverlay').classList.remove('hidden');
+  ui.titleOverlay.classList.add('hidden');
+}
+
+if (typeof THREE === 'undefined') {
+  showFatal('3Dの部品（three.js）を読み込めませんでした。インターネットにつながっているか確認して、ページを開き直してください。');
+} else {
+  try {
+    startApp();
+  } catch (err) {
+    console.error(err);
+    showFatal('この端末では3D表示が使えないようです。別のブラウザ（Safari や Chrome の最新版）で試してください。');
+  }
+}
+
+// ここから下がゲーム本体
+function startApp() {
+
+// ちょっとした計算の道具
+const rand = (a, b) => a + Math.random() * (b - a);
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const DEG = Math.PI / 180;
+
+// =====================================================
+//  ゲームの状態（いまどうなっているか）
+// =====================================================
+let W = 0, H = 0, dpr = 1;      // 画面の幅・高さ・画素の細かさ
+let gameState = 'title';        // 'title'（タイトル）, 'playing'（ゲーム中）, 'result'（結果）
+let paused = false;             // 一時停止中か
+let scopeOn = false;            // スコープをのぞいているか（ライフルを持ち上げきったら true）
+let scopeWant = false;          // スコープボタンで「のぞきたい」状態か
+let scopeAnim = 0;              // ライフルを持ち上げる動き（0=腰だめ → 1=のぞく）
+let muzzleTimer = 0;            // 銃口の光の残り時間
+let yaw = 0, pitch = -0.12;     // カメラの向き（左右・上下。単位はラジアン）
+let timeLeft = 0, ammo = 0, score = 0, shots = 0, hits = 0;
+let reloadTimer = 0;            // 装てんの残り時間
+let endTimer = -1;              // 弾切れ後、結果画面までの残り時間（-1なら使っていない）
+let pigeons = [];               // 鳩のリスト
+let respawnTimers = [];         // 新しい鳩が出るまでのタイマー
+let feathers = [];              // 舞う羽
+let puffs = [];                 // 外れたときの土ぼこり
+let drops = [];                 // 命中したときの赤い飛び散り
+let splats = [];                // 地面に残った血の跡
+let hitShake = 0;               // 命中したときの画面のゆれ（1→0）
+let floatTexts = [];            // 「+100」などの文字
+let recoil = 0;                 // 撃ったときの反動（1→0 にもどっていく）
+let slowTimer = 0;              // 命中スローの残り時間
+let hitMarkerTimer = 0;         // 照準まわりの「×」ヒットマークの残り時間
+let hitFlashTimer = 0;          // 画面のふちが金色に光る残り時間
+let fovPunch = 0;               // 命中したときに少しズームする量（1→0）
+let combo = 0;                  // 連続で当てた数
+let comboText = null;           // 「2連続ヒット！」の表示
+let zoneText = null;            // 「ヘッドショット！」などの表示
+let headshots = 0;              // ヘッドショットの数
+let flashTimer = 0;             // 撃ったときの光
+let titleTime = 0;              // タイトル画面でカメラをゆっくり動かすための時間
+let highScore = loadHighScore();
+
+// =====================================================
+//  ハイスコアの読み書き（ブラウザ内の localStorage を使う）
+// =====================================================
+function loadHighScore() {
+  try {
+    const v = parseInt(localStorage.getItem(CONFIG.HIGH_SCORE_KEY), 10);
+    return Number.isFinite(v) && v > 0 ? v : 0;
+  } catch (e) {
+    return 0; // 保存が使えない環境でも、ゲームは止めない
+  }
+}
+function saveHighScore(v) {
+  try {
+    localStorage.setItem(CONFIG.HIGH_SCORE_KEY, String(v));
+    return true;
+  } catch (e) {
+    return false;
+  }
+}
+
+// =====================================================
+//  効果音（音のファイルは使わず、ブラウザの音の機能 Web Audio で作る）
+//  スマホは「画面をさわったあと」でないと音が出せないので、スタートを押したときに準備する
+// =====================================================
+let audioCtx = null, masterGain = null, noiseBuffer = null;
+let muted = loadMuted();
+
+function loadMuted() {
+  try { return localStorage.getItem(CONFIG.SOUND_KEY) === '1'; } catch (e) { return false; }
+}
+function saveMuted() {
+  try { localStorage.setItem(CONFIG.SOUND_KEY, muted ? '1' : '0'); } catch (e) { /* 保存できなくても続ける */ }
+}
+
+function initAudio() {
+  try {
+    if (!audioCtx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return; // 音が使えないブラウザでは、音なしで遊ぶ
+      audioCtx = new AC();
+      masterGain = audioCtx.createGain();
+      masterGain.connect(audioCtx.destination);
+      // 「ザー」という雑音のもと（銃声や羽ばたきに使う）
+      noiseBuffer = audioCtx.createBuffer(1, audioCtx.sampleRate, audioCtx.sampleRate);
+      const data = noiseBuffer.getChannelData(0);
+      for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+    }
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+    masterGain.gain.value = muted ? 0 : CONFIG.SOUND_VOLUME;
+  } catch (e) {
+    audioCtx = null; // 失敗しても、ゲームは音なしで続ける
+  }
+}
+
+// 雑音を、フィルター（音の高さの通り道）に通して鳴らす
+function noise(when, dur, filterType, freqFrom, freqTo, vol) {
+  const src = audioCtx.createBufferSource();
+  src.buffer = noiseBuffer;
+  const filter = audioCtx.createBiquadFilter();
+  filter.type = filterType;
+  filter.frequency.setValueAtTime(freqFrom, when);
+  filter.frequency.exponentialRampToValueAtTime(freqTo, when + dur);
+  const g = audioCtx.createGain();
+  g.gain.setValueAtTime(vol, when);
+  g.gain.exponentialRampToValueAtTime(0.001, when + dur);
+  src.connect(filter).connect(g).connect(masterGain);
+  src.start(when, Math.random() * 0.5);
+  src.stop(when + dur + 0.02);
+}
+
+// 「ポーン」などの音程のある音
+function tone(when, dur, type, freqFrom, freqTo, vol) {
+  const osc = audioCtx.createOscillator();
+  osc.type = type;
+  osc.frequency.setValueAtTime(freqFrom, when);
+  osc.frequency.exponentialRampToValueAtTime(freqTo, when + dur);
+  const g = audioCtx.createGain();
+  g.gain.setValueAtTime(0.001, when);
+  g.gain.exponentialRampToValueAtTime(vol, when + 0.008);
+  g.gain.exponentialRampToValueAtTime(0.001, when + dur);
+  osc.connect(g).connect(masterGain);
+  osc.start(when);
+  osc.stop(when + dur + 0.02);
+}
+
+const sfx = {
+  // 銃声：「ドン」という低い音＋「パシュッ」という雑音
+  shot() {
+    const t = audioCtx.currentTime;
+    tone(t, 0.25, 'sine', 140, 40, 0.9);
+    noise(t, 0.35, 'lowpass', 3000, 250, 0.9);
+    noise(t + 0.02, 0.6, 'lowpass', 800, 120, 0.25); // 遠くにひびく音
+  },
+  // 装てん：「カチャ、カチッ」
+  reload() {
+    const t = audioCtx.currentTime;
+    noise(t + 0.3, 0.04, 'bandpass', 2500, 2000, 0.5);
+    noise(t + 0.38, 0.03, 'bandpass', 1800, 1500, 0.35);
+    noise(t + 0.62, 0.035, 'bandpass', 3200, 2600, 0.5);
+  },
+  // 命中：「ぽふっ」＋キラッとした音（連続ヒットほど高くなる）
+  hit(comboCount) {
+    const t = audioCtx.currentTime;
+    noise(t + 0.03, 0.18, 'lowpass', 1200, 300, 0.6);
+    const up = Math.pow(2, Math.min(comboCount - 1, 6) * 2 / 12);
+    tone(t + 0.06, 0.35, 'triangle', 880 * up, 870 * up, 0.35);
+    tone(t + 0.12, 0.45, 'triangle', 1320 * up, 1310 * up, 0.3);
+  },
+  // 鳩がいっせいに飛び立つ「バサバサ」
+  flap() {
+    const t = audioCtx.currentTime;
+    for (let i = 0; i < 7; i++) {
+      noise(t + 0.05 + i * 0.07 + Math.random() * 0.02, 0.06, 'bandpass', 900, 500, 0.25 - i * 0.025);
+    }
+  },
+  // スコープをのぞく・戻す「カチッ」
+  scope(on) {
+    const t = audioCtx.currentTime;
+    noise(t, 0.03, 'highpass', 3000, 2000, 0.3);
+    tone(t, 0.06, 'sine', on ? 700 : 500, on ? 900 : 400, 0.15);
+  },
+  // 結果画面の「ジャーン」（ハイスコアなら少し華やか）
+  finish(isNew) {
+    const t = audioCtx.currentTime;
+    const notes = isNew ? [523, 659, 784, 1047] : [523, 659, 784];
+    notes.forEach((n, i) => tone(t + i * 0.12, 0.5, 'triangle', n, n, 0.25));
+  },
+};
+
+// 音を鳴らす（準備できていない・音を消しているときは何もしない）
+function play(name, arg) {
+  if (!audioCtx || muted) return;
+  try { sfx[name](arg); } catch (e) { /* 音の失敗でゲームは止めない */ }
+}
+
+// 右上の音ボタンの見た目
+const SOUND_ON_ICON = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16 9a4 4 0 0 1 0 6"/><path d="M18.5 6.5a8 8 0 0 1 0 11"/></svg>';
+const SOUND_OFF_ICON = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9h4l5-4v14l-5-4H4z"/><line x1="16" y1="9" x2="22" y2="15"/><line x1="22" y1="9" x2="16" y2="15"/></svg>';
+function updateSoundButton() {
+  const btn = el('soundBtn');
+  btn.innerHTML = muted ? SOUND_OFF_ICON : SOUND_ON_ICON;
+  btn.setAttribute('aria-label', muted ? '音をオンにする' : '音をオフにする');
+}
+
+// =====================================================
+//  3Dの準備（描く道具・舞台・カメラ・光）
+// =====================================================
+const canvas3d = el('view3d');
+const overlay = el('overlay2d');
+const octx = overlay.getContext('2d');
+
+const renderer = new THREE.WebGLRenderer({ canvas: canvas3d, antialias: true });
+renderer.shadowMap.enabled = CONFIG.SHADOWS;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+// 映画のような自然な明るさと色合いにする設定
+renderer.outputEncoding = THREE.sRGBEncoding;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 0.85;
+
+const scene = new THREE.Scene();
+scene.background = makeSkyTexture();
+scene.fog = new THREE.Fog(new THREE.Color('#d6ecf7').convertSRGBToLinear(), 100, 330); // 遠くほど白くかすむ（空気の厚み）
+
+// カメラ＝スナイパーの目。高い場所から街を見下ろしている
+const CAM_POS = new THREE.Vector3(0, 18, 10);
+const camera = new THREE.PerspectiveCamera(CONFIG.FOV, 1, 0.08, 1200);
+camera.position.copy(CAM_POS);
+camera.rotation.order = 'YXZ'; // 左右に回してから上下に傾ける
+
+// =====================================================
+//  手に持ったライフル（カメラにくっつけて、いつも画面の右下に見える）
+//  図形を組み合わせたオリジナルのデザイン。画面に近いので、霧や影の影響は受けない
+// =====================================================
+const rifle = new THREE.Group();
+const rifleFlash = new THREE.Group(); // 銃口の光
+{
+  const metal = (c) => {
+    const m = new THREE.MeshPhongMaterial({ shininess: 60, specular: new THREE.Color('#555555'), fog: false });
+    m.color = new THREE.Color(c).convertSRGBToLinear();
+    return m;
+  };
+  const matte = (c) => {
+    const m = new THREE.MeshLambertMaterial({ fog: false });
+    m.color = new THREE.Color(c).convertSRGBToLinear();
+    return m;
+  };
+  const gun = metal('#2b2e33'), gunLight = metal('#3d4148'), tan = matte('#a8946c'), tanDark = matte('#8c7a57');
+  const glove = matte('#1f2022'), sleeve = matte('#4d5a3d'), lens = metal('#1d3a55');
+  lens.shininess = 120;
+  lens.specular = new THREE.Color('#bfe6ff');
+  const box = (w, h, d, m, x, y, z, rx) => {
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m);
+    mesh.position.set(x, y, z);
+    if (rx) mesh.rotation.x = rx;
+    rifle.add(mesh);
+    return mesh;
+  };
+  const cyl = (r1, r2, len, m, x, y, z, seg) => {
+    const mesh = new THREE.Mesh(new THREE.CylinderGeometry(r1, r2, len, seg || 16), m);
+    mesh.rotation.x = Math.PI / 2;   // 前後（z）方向に向ける
+    mesh.position.set(x, y, z);
+    rifle.add(mesh);
+    return mesh;
+  };
+  // ライフルは -z（前）に向いている。スコープの中心線が y=0
+  box(0.06, 0.07, 0.5, gun, 0, -0.075, 0);                 // 本体
+  box(0.062, 0.012, 0.46, gunLight, 0, -0.035, -0.02);     // 上のレール
+  box(0.058, 0.062, 0.42, tan, 0, -0.078, -0.45);          // 前のにぎり（ハンドガード）
+  for (let i = 0; i < 5; i++) box(0.06, 0.012, 0.05, tanDark, 0, -0.05, -0.32 - i * 0.07); // みぞ
+  cyl(0.012, 0.012, 0.6, gun, 0, -0.07, -0.9);             // 銃身
+  cyl(0.02, 0.02, 0.08, gunLight, 0, -0.07, -1.22);        // 銃口
+  box(0.05, 0.1, 0.34, tan, 0, -0.1, 0.4);                 // 肩当て（ストック）
+  box(0.045, 0.03, 0.2, tanDark, 0, -0.04, 0.38);          // ほお当て
+  box(0.055, 0.13, 0.03, gun, 0, -0.12, 0.58);             // 肩に当たる板
+  box(0.04, 0.11, 0.05, gun, 0, -0.15, 0.14, 0.35);        // グリップ
+  box(0.045, 0.11, 0.08, gun, 0, -0.15, -0.06, -0.15);     // 弾倉
+  box(0.012, 0.012, 0.3, gunLight, 0.02, -0.125, -0.5);    // たたんだ二脚
+  box(0.012, 0.012, 0.3, gunLight, -0.02, -0.125, -0.5);
+  // スコープ
+  cyl(0.022, 0.022, 0.3, gun, 0, 0, 0);                    // 筒
+  cyl(0.034, 0.022, 0.08, gun, 0, 0, -0.19);               // 前の太い部分
+  cyl(0.034, 0.034, 0.05, gun, 0, 0, -0.25);
+  cyl(0.022, 0.028, 0.07, gun, 0, 0, 0.18);                // のぞく側
+  const front = new THREE.Mesh(new THREE.CircleGeometry(0.03, 20), lens);
+  front.position.set(0, 0, -0.276);
+  front.rotation.y = Math.PI;
+  rifle.add(front);
+  const back = new THREE.Mesh(new THREE.CircleGeometry(0.024, 20), lens);
+  back.position.set(0, 0, 0.216);
+  rifle.add(back);
+  const turret = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.03, 12), gunLight);
+  turret.position.set(0, 0.03, -0.02);
+  rifle.add(turret);
+  const turret2 = turret.clone();
+  turret2.rotation.z = Math.PI / 2;
+  turret2.position.set(0.03, 0, -0.02);
+  rifle.add(turret2);
+  box(0.03, 0.035, 0.025, gunLight, 0, -0.022, -0.1);       // スコープの台
+  box(0.03, 0.035, 0.025, gunLight, 0, -0.022, 0.08);
+  // 手と腕（手ぶくろ＋そで）
+  box(0.075, 0.05, 0.13, glove, 0, -0.12, -0.46);           // 左手（前のにぎり）
+  const leftArm = box(0.09, 0.09, 0.5, sleeve, -0.09, -0.24, -0.3);
+  leftArm.rotation.set(0.5, -0.5, 0);
+  box(0.07, 0.08, 0.07, glove, 0.005, -0.15, 0.17);          // 右手（グリップ）
+  const rightArm = box(0.1, 0.1, 0.5, sleeve, 0.1, -0.24, 0.38);
+  rightArm.rotation.set(-0.4, 0.4, 0);
+  // 銃口の光（撃った瞬間だけ見える）
+  const flashMat = new THREE.MeshBasicMaterial({ color: 0xffd27a, transparent: true, opacity: 0.9, fog: false, depthWrite: false });
+  const f1 = new THREE.Mesh(new THREE.SphereGeometry(0.05, 10, 8), flashMat);
+  f1.scale.set(1, 1, 2.2);
+  rifleFlash.add(f1);
+  rifleFlash.position.set(0, -0.07, -1.32);
+  rifleFlash.visible = false;
+  rifle.add(rifleFlash);
+
+  rifle.traverse((o) => { o.castShadow = false; o.receiveShadow = false; o.frustumCulled = false; });
+  rifle.visible = false;
+  camera.add(rifle);
+  scene.add(camera); // カメラにくっつけた物を描くため、カメラも舞台に入れる
+}
+
+// ライフルの構え方：腰だめ（右下）と、のぞく姿勢（まん中）
+const RIFLE_HIP = { pos: new THREE.Vector3(0.17, -0.12, -0.5), rot: new THREE.Euler(0.07, 0.16, 0.12) };
+const RIFLE_ADS = { pos: new THREE.Vector3(0, -0.005, -0.36), rot: new THREE.Euler(0, 0, 0) };
+
+// 光：空からのやわらかい光＋太陽の光（影をつくる）
+scene.add(new THREE.HemisphereLight(0xffffff, 0xb7a27c, 0.55));
+const sun = new THREE.DirectionalLight(0xfff1d6, 0.65);
+sun.position.set(60, 90, 30);
+sun.target.position.set(0, 0, -10);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.camera.left = -170;
+sun.shadow.camera.right = 170;
+sun.shadow.camera.top = 170;
+sun.shadow.camera.bottom = -170;
+sun.shadow.camera.near = 10;
+sun.shadow.camera.far = 400;
+sun.shadow.bias = -0.0008;
+scene.add(sun, sun.target);
+
+// 空に見える太陽（光の方向に、ぼんやり光る丸を置く）
+{
+  const c = document.createElement('canvas');
+  c.width = c.height = 128;
+  const g = c.getContext('2d');
+  const grad = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+  grad.addColorStop(0, 'rgba(255,255,245,1)');
+  grad.addColorStop(0.18, 'rgba(255,248,220,1)');
+  grad.addColorStop(0.4, 'rgba(255,240,190,0.35)');
+  grad.addColorStop(1, 'rgba(255,240,190,0)');
+  g.fillStyle = grad;
+  g.fillRect(0, 0, 128, 128);
+  const sunTex = new THREE.CanvasTexture(c);
+  const sunSprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: sunTex, fog: false, depthWrite: false, transparent: true }));
+  const dir = sun.position.clone().sub(sun.target.position).normalize();
+  sunSprite.position.copy(CAM_POS).addScaledVector(dir, 600);
+  sunSprite.scale.set(140, 140, 1);
+  scene.add(sunSprite);
+}
+
+// 空のグラデーション（絵を作って背景に貼る）
+function makeSkyTexture() {
+  const c = document.createElement('canvas');
+  c.width = 4; c.height = 256;
+  const g = c.getContext('2d');
+  const grad = g.createLinearGradient(0, 0, 0, 256);
+  grad.addColorStop(0, '#5fb4ea');
+  grad.addColorStop(0.6, '#a9dbf4');
+  grad.addColorStop(1, '#e4f4fb');
+  g.fillStyle = grad;
+  g.fillRect(0, 0, 4, 256);
+  const tex = new THREE.CanvasTexture(c);
+  tex.encoding = THREE.sRGBEncoding;
+  return tex;
+}
+
+// 同じ色の材質（見た目の設定）を使い回して軽くする
+const matCache = {};
+function mat(color, extra) {
+  const key = color + (extra ? JSON.stringify(extra) : '');
+  if (!matCache[key]) {
+    matCache[key] = new THREE.MeshLambertMaterial(Object.assign({}, extra || {}));
+    matCache[key].color = new THREE.Color(color).convertSRGBToLinear();
+  }
+  return matCache[key];
+}
+
+// 箱の形をつくって舞台に置く便利な関数
+function addBox(w, h, d, color, x, y, z, opts) {
+  const material = (Array.isArray(color) || typeof color === 'object') ? color : mat(color);
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), material);
+  m.position.set(x, y, z);
+  m.castShadow = !(opts && opts.noShadow);
+  m.receiveShadow = true;
+  scene.add(m);
+  return m;
+}
+
+// =====================================================
+//  街をつくる（ビル・電線・広場・木・ベンチと、鳩がとまれる場所）
+// =====================================================
+const collidables = [];   // 弾が当たる物（ビル・地面など）
+const perches = [];       // 鳩がとまれる場所（線分）
+
+// 窓の模様の絵（3列ぶん）。同じ階数・同じ色のビルでは使い回して軽くする
+const windowMatCache = {};
+function getWindowMaterial(floors, wallColor, style) {
+  const key = floors + wallColor + style;
+  if (windowMatCache[key]) return windowMatCache[key];
+  const cols = 3, cw = 24, ch = 24;   // 窓1つぶんの絵の大きさ（小さいほど軽い）
+  const c = document.createElement('canvas');
+  c.width = cols * cw;
+  c.height = floors * ch;
+  const g = c.getContext('2d');
+  g.fillStyle = wallColor;
+  g.fillRect(0, 0, c.width, c.height);
+  // いちばん下の階は、お店（ひさし＋大きなガラス）にする
+  const shopY = (floors - 1) * ch;
+  const awnings = ['#c0392b', '#2e7d6b', '#3a5a9b', '#b5651d'];
+  g.fillStyle = 'rgba(0,0,0,0.25)';
+  g.fillRect(0, shopY, c.width, ch);
+  g.fillStyle = '#9cc3dd';
+  g.fillRect(3, shopY + 9, c.width - 6, ch - 11);
+  g.fillStyle = 'rgba(255,255,255,0.3)';
+  for (let i = 0; i < c.width; i += 18) g.fillRect(i + 4, shopY + 10, 3, ch - 13);
+  g.fillStyle = awnings[Math.floor(Math.random() * awnings.length)];
+  g.fillRect(0, shopY + 2, c.width, 6);
+  g.fillStyle = 'rgba(255,255,255,0.5)';
+  for (let i = 0; i < c.width; i += 8) g.fillRect(i, shopY + 2, 4, 6); // しましまのひさし
+  if (style === 'brick') drawBrickFloors(g, c.width, floors, cw, ch);
+  else if (style === 'office') drawOfficeFloors(g, c.width, floors, ch);
+  else for (let f = 0; f < floors - 1; f++) {
+    for (let i = 0; i < cols; i++) {
+      const x = i * cw + 5, y = f * ch + 5;
+      g.fillStyle = 'rgba(0,0,0,0.18)';
+      g.fillRect(x - 2, y - 2, 18, 17);                           // 窓わく
+      g.fillStyle = Math.random() < 0.18 ? '#fff3c4' : '#7fa7cf'; // 明かり or 空の映りこみ
+      g.fillRect(x, y, 14, 13);
+      g.fillStyle = 'rgba(255,255,255,0.35)';
+      g.beginPath();                                              // ガラスの反射
+      g.moveTo(x, y + 9); g.lineTo(x + 7, y); g.lineTo(x + 11, y); g.lineTo(x, y + 13);
+      g.fill();
+      g.fillStyle = 'rgba(255,255,255,0.55)';
+      g.fillRect(x - 2, y + 14, 18, 2);                            // 窓の下のでっぱり
+    }
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.anisotropy = 4;
+  tex.encoding = THREE.sRGBEncoding;
+  tex.wrapS = THREE.RepeatWrapping;   // 横にくり返して貼れるようにする
+  windowMatCache[key] = new THREE.MeshLambertMaterial({ map: tex });
+  return windowMatCache[key];
+}
+
+// れんがのマンション：れんがの目地＋白いわくの窓＋ベランダの手すり
+function drawBrickFloors(g, width, floors, cw, ch) {
+  const h = (floors - 1) * ch;
+  g.strokeStyle = 'rgba(60,25,15,0.35)';
+  g.lineWidth = 1;
+  for (let y = 0; y < h; y += 4) {
+    g.beginPath(); g.moveTo(0, y + 0.5); g.lineTo(width, y + 0.5); g.stroke();
+    for (let x = (y / 4) % 2 ? 0 : 4; x < width; x += 8) {
+      g.beginPath(); g.moveTo(x + 0.5, y); g.lineTo(x + 0.5, y + 4); g.stroke();
+    }
+  }
+  for (let f = 0; f < floors - 1; f++) {
+    for (let i = 0; i < width / cw; i++) {
+      const x = i * cw + 5, y = f * ch + 4;
+      g.fillStyle = '#f2efe8';
+      g.fillRect(x - 2, y - 2, 18, 17);                           // 白いわく
+      g.fillStyle = Math.random() < 0.15 ? '#ffe9b0' : '#4d6478';
+      g.fillRect(x, y, 14, 13);
+      g.fillStyle = 'rgba(255,255,255,0.25)';
+      g.fillRect(x, y, 6, 13);                                    // ガラスの反射
+      g.fillStyle = 'rgba(40,40,45,0.75)';
+      g.fillRect(x - 3, y + 15, 20, 2);                            // ベランダの手すり
+      for (let k = 0; k < 20; k += 3) g.fillRect(x - 3 + k, y + 15, 1, 5);
+    }
+  }
+}
+
+// ガラスのオフィスビル：青いガラスに、たて・よこのわく
+function drawOfficeFloors(g, width, floors, ch) {
+  const h = (floors - 1) * ch;
+  const grad = g.createLinearGradient(0, 0, width, h);
+  grad.addColorStop(0, '#9fc3dc');
+  grad.addColorStop(0.5, '#5f86a6');
+  grad.addColorStop(1, '#86aac4');
+  g.fillStyle = grad;
+  g.fillRect(0, 0, width, h);
+  g.fillStyle = 'rgba(255,255,255,0.18)';
+  g.beginPath();                                                   // 空の映りこみ（ななめの光）
+  g.moveTo(0, h * 0.1); g.lineTo(width, 0); g.lineTo(width, h * 0.25); g.lineTo(0, h * 0.4);
+  g.fill();
+  g.fillStyle = '#d5dbe0';
+  for (let f = 0; f < floors - 1; f++) g.fillRect(0, f * ch + ch - 4, width, 4);   // 階ごとの横のわく
+  g.fillStyle = 'rgba(210,218,224,0.9)';
+  for (let x = 0; x < width; x += 12) g.fillRect(x, 0, 1.5, h);                     // たてのわく
+}
+
+// 箱の横方向に、窓の絵を何回くり返すかを決める（ビルの幅がちがっても窓の大きさがそろう）
+// 箱の面の順番：右(+x)・左(-x)・上・下・前(+z)・後(-z)。1つの面に4つの点がある
+function setBoxRepeat(geom, repX, repZ) {
+  const uv = geom.attributes.uv;
+  for (let face = 0; face < 6; face++) {
+    const rep = face < 2 ? repZ : (face >= 4 ? repX : 1);
+    for (let v = 0; v < 4; v++) uv.setX(face * 4 + v, uv.getX(face * 4 + v) * rep);
+  }
+  uv.needsUpdate = true;
+}
+
+// その場所に照準を向けられるか（margin は限界からの余白、度）
+function isAimable(p, margin) {
+  const dx = p.x - CAM_POS.x, dy = p.y - CAM_POS.y, dz = p.z - CAM_POS.z;
+  const y = Math.atan2(-dx, -dz) / DEG;
+  const pt = Math.atan2(dy, Math.hypot(dx, dz)) / DEG;
+  const yawOk = CONFIG.YAW_LIMIT >= 180 || Math.abs(y) <= CONFIG.YAW_LIMIT - margin;
+  return yawOk && pt >= CONFIG.PITCH_MIN + margin && pt <= CONFIG.PITCH_MAX - margin;
+}
+
+// 鳩がとまれる場所を登録する。pointAt(t) で、t=0〜1 の位置を返す
+function addPerch(kind, a, b, sag) {
+  const perch = {
+    kind, a: a.clone(), b: b.clone(), sag: sag || 0,
+    pointAt(t) {
+      const p = this.a.clone().lerp(this.b, t);
+      p.y -= this.sag * 4 * t * (1 - t);  // 電線のたるみ
+      return p;
+    },
+  };
+  // カメラから照準を向けられる部分（t0〜t1）だけを使う
+  let t0 = -1, t1 = -1;
+  for (let i = 0; i <= 40; i++) {
+    const t = i / 40;
+    if (isAimable(perch.pointAt(t), 6)) {
+      if (t0 < 0) t0 = t;
+      t1 = t;
+    }
+  }
+  if (t0 < 0 || perch.a.distanceTo(perch.b) * (t1 - t0) < CONFIG.PIGEON_LEN) return;
+  perch.t0 = t0;
+  perch.t1 = t1;
+  perches.push(perch);
+}
+
+const fillerRoofMat = mat('#b9b4ab');   // すき間うめビルの屋上（みんなで使い回す）
+const wallColors = ['#f3c9a8', '#f1e0a4', '#bfe0c9', '#c6d6f0', '#e8c8e4', '#f0cfc2', '#d6e5b6', '#e9e4dc'];
+
+// ビルを1つ建てる
+//   cx, cz：まん中の位置　sx, sz：横(x)と奥行き(z)の大きさ　floors：階数
+//   face：カメラのほうを向いた面（'pz'=+z向き, 'nz'=-z向き, 'px'=+x向き, 'nx'=-x向き）
+//   near：カメラに近いか（近いビルだけ影や屋上の小物をつけて、軽くする）
+// すき間うめ用の軽いビル（窓つきの箱だけ。影・鳩の足場・小物なし）
+function addFillerBuilding(cx, cz, sx, sz, floors) {
+  const h = floors * 3;
+  const r = Math.random();
+  const style = r < 0.3 ? 'brick' : r < 0.55 ? 'office' : 'apt';
+  const brickColors = ['#a4553f', '#b8674b', '#8f4a3a', '#b5764f'];
+  const color = style === 'brick' ? brickColors[Math.floor(Math.random() * brickColors.length)]
+    : style === 'office' ? '#c9d1d8' : wallColors[Math.floor(Math.random() * wallColors.length)];
+  const wallMat = getWindowMaterial(floors, color, style);
+  const geom = new THREE.BoxGeometry(sx, h, sz);
+  setBoxRepeat(geom, Math.max(1, Math.round(sx / 9.6)), Math.max(1, Math.round(sz / 9.6)));
+  const b = new THREE.Mesh(geom, [wallMat, wallMat, fillerRoofMat, fillerRoofMat, wallMat, wallMat]);
+  b.position.set(cx, h / 2, cz);
+  scene.add(b);
+}
+
+function addBuilding(cx, cz, sx, sz, floors, face, near) {
+  const h = floors * 3;
+  // 外かべの種類：ふつうのマンション・れんが・ガラスのオフィス
+  const r = Math.random();
+  const style = r < 0.3 ? 'brick' : r < 0.5 && floors >= 6 ? 'office' : 'apt';
+  const brickColors = ['#a4553f', '#b8674b', '#8f4a3a', '#b5764f'];
+  const color = style === 'brick' ? brickColors[Math.floor(Math.random() * brickColors.length)]
+    : style === 'office' ? '#c9d1d8' : wallColors[Math.floor(Math.random() * wallColors.length)];
+  const wallMat = getWindowMaterial(floors, color, style);
+  const roofMat = mat('#b9b4ab');
+  const geom = new THREE.BoxGeometry(sx, h, sz);
+  setBoxRepeat(geom, Math.max(1, Math.round(sx / 9.6)), Math.max(1, Math.round(sz / 9.6)));
+  const b = new THREE.Mesh(geom, [wallMat, wallMat, roofMat, roofMat, wallMat, wallMat]);
+  b.position.set(cx, h / 2, cz);
+  b.castShadow = near;
+  b.receiveShadow = true;
+  scene.add(b);
+  collidables.push(b);
+
+  // 正面（カメラ側）の向きと位置
+  const nx = face === 'px' ? 1 : face === 'nx' ? -1 : 0;
+  const nz = face === 'pz' ? 1 : face === 'nz' ? -1 : 0;
+  const halfN = nx ? sx / 2 : sz / 2;    // まん中から正面までの距離
+  const halfT = nx ? sz / 2 : sx / 2;    // 正面の幅の半分
+  const tx = nz ? 1 : 0, tz = nx ? 1 : 0; // 正面にそった向き
+  const fx = cx + nx * (halfN - 0.25), fz = cz + nz * (halfN - 0.25);
+
+  // 屋上のふち（鳩がとまる所）
+  const ledge = addBox(nx ? 0.5 : sx + 0.4, 0.6, nx ? sz + 0.4 : 0.5, '#d8d2c6', fx, h + 0.3, fz, { noShadow: !near });
+  collidables.push(ledge);
+  const e = halfT - 0.6;
+  // 遠すぎるビル（鳩が小さくなりすぎる）には、鳩をとまらせない
+  if (Math.hypot(fx - CAM_POS.x, fz - CAM_POS.z) < 95) addPerch('roof', new THREE.Vector3(fx - tx * e, h + 0.6, fz - tz * e), new THREE.Vector3(fx + tx * e, h + 0.6, fz + tz * e));
+  // 入り口
+  addBox(nx ? 0.2 : 2.2, 3, nx ? 2.2 : 0.2, '#7a6656', cx + nx * (halfN + 0.05), 1.5, cz + nz * (halfN + 0.05), { noShadow: true });
+
+  // 屋上の小物（給水タンク・室外機・アンテナ）。近いビルだけ
+  if (near) {
+    if (Math.random() < 0.4) {
+      const tank = new THREE.Mesh(new THREE.CylinderGeometry(1.4, 1.4, 2.6, 12), mat('#aeb8c4'));
+      tank.position.set(cx - nx * sx * 0.2 + tx * rand(-2, 2), h + 2.6, cz - nz * sz * 0.2 + tz * rand(-2, 2));
+      tank.castShadow = true;
+      scene.add(tank);
+      addBox(0.2, 1.3, 0.2, '#6f7782', tank.position.x - 1, h + 0.65, tank.position.z);
+      addBox(0.2, 1.3, 0.2, '#6f7782', tank.position.x + 1, h + 0.65, tank.position.z);
+    }
+    if (Math.random() < 0.6) addBox(1.6, 1, 1.2, '#9aa1ab', cx + rand(-2, 2), h + 0.5, cz + rand(-2, 2));
+    if (Math.random() < 0.3) {
+      addBox(0.12, 5, 0.12, '#5c6470', cx, h + 2.5, cz);
+      addBox(2, 0.1, 0.1, '#5c6470', cx, h + 4, cz);
+    }
+  }
+}
+
+// 道路の絵（アスファルトのざらざら＋白線）。vertical=true は、たて向きの道路
+function makeRoadMaterial(repeat, vertical) {
+  const c = document.createElement('canvas');
+  c.width = c.height = 64;
+  const g = c.getContext('2d');
+  g.fillStyle = '#5b5e64';
+  g.fillRect(0, 0, 64, 64);
+  for (let i = 0; i < 400; i++) {                 // ざらざら
+    g.fillStyle = Math.random() < 0.5 ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.08)';
+    g.fillRect(Math.random() * 64, Math.random() * 64, 1.5, 1.5);
+  }
+  g.fillStyle = '#eeeeea';
+  if (vertical) {
+    g.fillRect(30, 0, 4, 36);                     // まん中の点線
+    g.fillRect(3, 0, 2, 64); g.fillRect(59, 0, 2, 64); // はしの線
+  } else {
+    g.fillRect(0, 30, 36, 4);
+    g.fillRect(0, 3, 64, 2); g.fillRect(0, 59, 64, 2);
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(vertical ? 1 : repeat, vertical ? repeat : 1);
+  tex.anisotropy = 4;
+  tex.encoding = THREE.sRGBEncoding;
+  return new THREE.MeshLambertMaterial({ map: tex });
+}
+
+// 木を1本植える（多面体の葉っぱ）
+function addTree(x, z, size) {
+  addBox(0.7, 3.2 * size, 0.7, '#9c6b44', x, 1.6 * size, z);
+  const leaf = new THREE.Mesh(new THREE.IcosahedronGeometry(rand(2.2, 3) * size, 0), mat('#6fbf73', { flatShading: true }));
+  leaf.position.set(x, 4.6 * size, z);
+  leaf.castShadow = true;
+  scene.add(leaf);
+  collidables.push(leaf);
+}
+
+// ベンチを1つ置く（向き：1=背もたれが奥(-z)側、-1=手前(+z)側）
+function addBench(x, z, dir) {
+  addBox(3, 0.18, 0.9, '#b07a4f', x, 0.75, z);
+  addBox(3, 0.6, 0.12, '#b07a4f', x, 1.25, z - 0.4 * dir);
+  addBox(0.15, 0.75, 0.8, '#6b4f3a', x - 1.3, 0.37, z);
+  addBox(0.15, 0.75, 0.8, '#6b4f3a', x + 1.3, 0.37, z);
+  addPerch('bench', new THREE.Vector3(x - 1.3, 1.55, z - 0.4 * dir), new THREE.Vector3(x + 1.3, 1.55, z - 0.4 * dir));
+}
+
+// 地面にうすい板をしく（芝生・道・池など）
+// ----- 地面の質感（キャンバスに絵を描いて、くり返し貼る）-----
+// kind: 'paving'（広場の石だたみ）, 'concrete'（歩道のコンクリート板）, 'grass'（芝生）, 'path'（公園の土の道）
+// size: 絵1枚が地面の何メートル分か
+const groundMats = {};
+function getGroundMaterial(kind) {
+  if (groundMats[kind]) return groundMats[kind];
+  const c = document.createElement('canvas');
+  c.width = c.height = 256;
+  const g = c.getContext('2d');
+  const speckle = (n, light, dark, sz) => {   // ざらざらの点々
+    for (let i = 0; i < n; i++) {
+      g.fillStyle = Math.random() < 0.5 ? light : dark;
+      g.fillRect(Math.random() * 256, Math.random() * 256, sz, sz);
+    }
+  };
+  if (kind === 'paving') {
+    // れんが風の敷石（1列ごとに半分ずらす。1個ずつ少し色を変える）
+    g.fillStyle = '#8c7f6e';                   // 目地（すき間）の色
+    g.fillRect(0, 0, 256, 256);
+    const cols = ['#c9b79a', '#bfae92', '#d3c3a6', '#b8a68a', '#c4a98c', '#cdbda3'];
+    const bw = 32, bh = 16;
+    for (let row = 0; row < 256 / bh; row++) {
+      const off = (row % 2) * bw / 2;
+      for (let x = -bw; x < 256 + bw; x += bw) {
+        g.fillStyle = cols[Math.floor(Math.random() * cols.length)];
+        g.fillRect(x + off + 1, row * bh + 1, bw - 2, bh - 2);
+      }
+    }
+    speckle(2500, 'rgba(255,255,255,0.07)', 'rgba(0,0,0,0.08)', 1.5);
+  } else if (kind === 'concrete') {
+    // 歩道のコンクリート板（大きめの四角に細い目地、よごれ）
+    g.fillStyle = '#b4b1aa';
+    g.fillRect(0, 0, 256, 256);
+    for (let i = 0; i < 4; i++) {
+      for (let j = 0; j < 4; j++) {
+        const v = Math.floor(rand(-10, 10));
+        g.fillStyle = `rgb(${180 + v},${177 + v},${170 + v})`;
+        g.fillRect(i * 64 + 1, j * 64 + 1, 62, 62);
+      }
+    }
+    speckle(3000, 'rgba(255,255,255,0.08)', 'rgba(0,0,0,0.07)', 1.5);
+    for (let i = 0; i < 12; i++) {             // うすいしみ
+      g.fillStyle = 'rgba(60,55,50,0.05)';
+      g.beginPath();
+      g.arc(Math.random() * 256, Math.random() * 256, rand(6, 20), 0, Math.PI * 2);
+      g.fill();
+    }
+  } else if (kind === 'grass') {
+    // 芝生（色むら＋細い草の線）
+    g.fillStyle = '#6fa75a';
+    g.fillRect(0, 0, 256, 256);
+    for (let i = 0; i < 40; i++) {             // 大きな色むら
+      g.fillStyle = Math.random() < 0.5 ? 'rgba(140,190,100,0.18)' : 'rgba(60,110,50,0.18)';
+      g.beginPath();
+      g.arc(Math.random() * 256, Math.random() * 256, rand(10, 40), 0, Math.PI * 2);
+      g.fill();
+    }
+    for (let i = 0; i < 4000; i++) {           // 草の線
+      g.strokeStyle = Math.random() < 0.5 ? 'rgba(170,215,120,0.35)' : 'rgba(50,95,40,0.35)';
+      const x = Math.random() * 256, y = Math.random() * 256;
+      g.beginPath();
+      g.moveTo(x, y);
+      g.lineTo(x + rand(-1, 1), y - rand(2, 4));
+      g.stroke();
+    }
+  } else {
+    // 公園の土の道（小石まじり）
+    g.fillStyle = '#d2bf98';
+    g.fillRect(0, 0, 256, 256);
+    speckle(5000, 'rgba(255,255,255,0.12)', 'rgba(90,70,40,0.15)', 2);
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.anisotropy = 4;
+  tex.encoding = THREE.sRGBEncoding;
+  groundMats[kind] = new THREE.MeshLambertMaterial({ map: tex });
+  return groundMats[kind];
+}
+// 平らな面のUV（絵の貼り方）を、size メートルで1枚になるように広げる
+function scalePlaneUV(geom, w, d, size) {
+  const uv = geom.attributes.uv;
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * w / size, uv.getY(i) * d / size);
+  uv.needsUpdate = true;
+}
+const GROUND_TILE = { paving: 6, concrete: 6, grass: 10, path: 6 };
+
+// 地面に貼る平らな面。color に 'paving' などの名前を入れると、質感つきになる
+// （芝生の色 '#7fb069' と道の色 '#d9c7a0' は、自動で質感つきに置きかえる）
+function addPatch(w, d, color, x, z, y) {
+  const kind = color === '#7fb069' ? 'grass' : color === '#d9c7a0' ? 'path' : color;
+  const geom = new THREE.PlaneGeometry(w, d);
+  let material;
+  if (GROUND_TILE[kind]) {
+    scalePlaneUV(geom, w, d, GROUND_TILE[kind]);
+    material = getGroundMaterial(kind);
+  } else {
+    material = mat(color);
+  }
+  const m = new THREE.Mesh(geom, material);
+  m.rotation.x = -Math.PI / 2;
+  m.position.set(x, y || 0.02, z);
+  m.receiveShadow = true;
+  scene.add(m);
+  return m;
+}
+
+// 花だん（緑の箱の上に、色とりどりの花）
+function addFlowerBed(x, z, w) {
+  addBox(w, 0.5, 1.4, '#8d7b68', x, 0.25, z, { noShadow: true });
+  addBox(w - 0.3, 0.15, 1.1, '#4f8f45', x, 0.55, z, { noShadow: true });
+  const colors = ['#ff6b8b', '#ffd23f', '#ffffff', '#c86bfa'];
+  for (let i = 0; i < w * 1.5; i++) {
+    addBox(0.25, 0.25, 0.25, colors[i % colors.length], x - w / 2 + 0.4 + rand(0, w - 0.8), 0.72, z + rand(-0.4, 0.4), { noShadow: true });
+  }
+}
+
+function buildCity() {
+  // 地面のいちばん下（街じゅうの歩道のコンクリート）。この上に広場・芝生・道路を重ねる
+  const groundGeo = new THREE.PlaneGeometry(1000, 1000);
+  scalePlaneUV(groundGeo, 1000, 1000, GROUND_TILE.concrete);
+  const ground = new THREE.Mesh(groundGeo, getGroundMaterial('concrete'));
+  ground.rotation.x = -Math.PI / 2;
+  ground.receiveShadow = true;
+  scene.add(ground);
+  collidables.push(ground);
+
+  // ----- 遠くの景色（ぐるっと一周）-----
+  // 山（霧でかすむ）
+  for (let i = 0; i < 24; i++) {
+    const a = (i / 24) * Math.PI * 2 + rand(-0.1, 0.1);
+    const r = rand(60, 110);
+    const hill = new THREE.Mesh(new THREE.ConeGeometry(r, rand(40, 80), 7), mat('#8fbf9a', { flatShading: true }));
+    hill.position.set(Math.sin(a) * 340, 15, Math.cos(a) * 340);
+    scene.add(hill);
+  }
+  // 遠くのビル群（鳩はとまらない。霧で青白く見える）
+  for (let i = 0; i < 150; i++) {
+    const a = (i / 150) * Math.PI * 2;
+    const r = rand(185, 230);
+    const hgt = rand(20, 70);
+    addBox(rand(8, 14), hgt, rand(8, 14), '#9fb8c9', Math.sin(a) * r, hgt / 2, Math.cos(a) * r, { noShadow: true });
+  }
+  // 雲（霧の影響を受けない白い玉の集まり）
+  const cloudMat = new THREE.MeshLambertMaterial({ color: 0xffffff, fog: false, emissive: 0x666666 });
+  for (let i = 0; i < 22; i++) {
+    const cg = new THREE.Group();
+    for (let j = 0; j < 4; j++) {
+      const s = new THREE.Mesh(new THREE.SphereGeometry(rand(8, 14), 10, 8), cloudMat);
+      s.position.set(j * 10 - 15, rand(-2, 3), rand(-3, 3));
+      s.scale.y = 0.6;
+      cg.add(s);
+    }
+    const a = rand(0, Math.PI * 2);
+    cg.position.set(Math.sin(a) * rand(260, 340), rand(70, 120), Math.cos(a) * rand(260, 340));
+    cg.rotation.y = a;
+    scene.add(cg);
+  }
+
+  // ----- 自分が立っている見はり台（細い塔。足もとが景色をかくさないように小さくする）-----
+  addBox(6, 15, 6, '#cfc8bb', 0, 7.5, 10, { noShadow: true });
+  addBox(6.4, 0.3, 6.4, '#a9a297', 0, 15.15, 10, { noShadow: true });
+
+  // ----- 道路（アスファルト＋白線）-----
+  const roadX = makeRoadMaterial(700 / 8, false);
+  const roadZ = makeRoadMaterial(124 / 8, true);
+  collidables.push(addBox(700, 0.05, 6, roadX, 0, 0.03, -47, { noShadow: true }));   // 前の車道
+  collidables.push(addBox(700, 0.05, 6, roadX, 0, 0.03, 77, { noShadow: true }));    // 後ろの車道
+  collidables.push(addBox(6, 0.05, 124, roadZ, -90, 0.03, 15, { noShadow: true }));  // 左の車道
+  collidables.push(addBox(6, 0.05, 124, roadZ, 90, 0.03, 15, { noShadow: true }));   // 右の車道
+  // 街区の外まわりの車道（すき間うめビルとの境目）
+  collidables.push(addBox(470, 0.05, 6, roadX, 0, 0.03, -118, { noShadow: true }));
+  collidables.push(addBox(470, 0.05, 6, roadX, 0, 0.03, 131.5, { noShadow: true }));
+  for (const side of [-1, 1]) {
+    collidables.push(addBox(6, 0.05, 250, roadZ, side * 134, 0.03, 6.5, { noShadow: true }));
+  }
+  // 車道と車道のあいだの広場は、石だたみにする
+  addPatch(174, 118, 'paving', 0, 15, 0.012);
+  // 広場のまわりの歩道（コンクリートの帯）
+  addPatch(174, 3, 'concrete', 0, -42.5, 0.016);
+  addPatch(174, 3, 'concrete', 0, 72.5, 0.016);
+  for (const sx of [-85.5, 85.5]) addPatch(3, 118, 'concrete', sx, 15, 0.016);
+  // 見はり台のまわりのひろい所に、芝生の植えこみと木
+  for (const side of [-1, 1]) {
+    addPatch(26, 30, '#7fb069', side * 64, 8, 0.02);
+    addBox(26.6, 0.35, 0.3, '#bdb5a6', side * 64, 0.17, -7.15, { noShadow: true });  // 植えこみのふち
+    addBox(26.6, 0.35, 0.3, '#bdb5a6', side * 64, 0.17, 23.15, { noShadow: true });
+    for (let k = 0; k < 4; k++) addTree(side * rand(54, 74), rand(-3, 19), rand(0.9, 1.15));
+  }
+
+  // 横断歩道（しましま）
+  for (const rz of [-47, 77]) {
+    for (let sx = -6; sx <= 6; sx += 1.3) addBox(0.65, 0.02, 5, '#f2f2ee', sx, 0.065, rz, { noShadow: true });
+  }
+  for (const z of [-44, -50, 74, 80]) addBox(400, 0.25, 0.4, '#bdb5a6', 0, 0.12, z, { noShadow: true }); // ふち石
+
+  // ----- ビル -----
+  // 前（奥ほど高い4列）
+  const northRows = [
+    { zc: -56, hMin: 12, hMax: 24 },
+    { zc: -72, hMin: 21, hMax: 36 },
+    { zc: -88, hMin: 30, hMax: 50 },
+    { zc: -106, hMin: 40, hMax: 62 },
+  ];
+  northRows.forEach((row, ri) => {
+    for (let x = -200 + rand(0, 6); x < 200;) {
+      const w = rand(10, 18), d = rand(10, 14);
+      addBuilding(x + w / 2, row.zc, w, d, Math.round(rand(row.hMin, row.hMax) / 3), 'pz', ri < 2);
+      x += w + rand(1.5, 6);
+    }
+  });
+  // 後ろ（公園の向こうに3列）
+  const southRows = [
+    { zc: 88, hMin: 12, hMax: 27 },
+    { zc: 104, hMin: 21, hMax: 39 },
+    { zc: 120, hMin: 30, hMax: 54 },
+  ];
+  southRows.forEach((row, ri) => {
+    for (let x = -200 + rand(0, 6); x < 200;) {
+      const w = rand(10, 18), d = rand(10, 14);
+      addBuilding(x + w / 2, row.zc, w, d, Math.round(rand(row.hMin, row.hMax) / 3), 'nz', ri < 1);
+      x += w + rand(1.5, 6);
+    }
+  });
+  // 左右（2列ずつ）
+  for (const side of [-1, 1]) {
+    const face = side < 0 ? 'px' : 'nx';
+    for (const [inner, hMin, hMax, near] of [[96, 10, 26, true], [114, 24, 45, false]]) {
+      for (let z = -46 + rand(0, 3); z < 74;) {
+        const w = rand(10, 16), d = rand(10, 14);   // w は奥行き方向（z）の幅、d は横方向（x）の厚み
+        addBuilding(side * (inner + d / 2), z + w / 2, d, w, Math.round(rand(hMin, hMax) / 3), face, near);
+        z += w + rand(1.5, 5);
+      }
+    }
+  }
+
+  // ----- すき間うめのビル（街区の外側〜遠くのビル群のあいだをうめる）-----
+  // 鳩はとまらない。軽くするため、窓つきの箱1つだけで作る（影なし）
+  const isBusy = (x, z, m) => {
+    // m はビルの半分の大きさぶんの余白。すでに建物や公園がある所なら true
+    if (Math.abs(x) < 138 + m && z > -121 - m && z < 135 + m) return true;            // まん中の街区・公園・左右の列
+    if (Math.abs(x) < 205 + m && ((z > -121 - m && z < -48 + m) || (z > 80 - m && z < 135 + m))) return true; // 前後の列
+    return false;
+  };
+  for (let gx = -230; gx <= 230; gx += CONFIG.FILL_STEP) {
+    for (let gz = -220; gz <= 240; gz += CONFIG.FILL_STEP) {
+      const x = gx + rand(-3, 3), z = gz + rand(-3, 3);
+      const dist = Math.hypot(x - CAM_POS.x, z - CAM_POS.z);
+      if (dist > CONFIG.FILL_RADIUS) continue;
+      const sx = rand(14, CONFIG.FILL_STEP - 2), sz = rand(14, CONFIG.FILL_STEP - 2);
+      if (isBusy(x, z, Math.max(sx, sz) / 2 + 1)) continue;
+      // 遠いほど高くして、手前のビルの上から頭が見えるようにする
+      const hgt = rand(30, 50) + (dist - 120) * 0.3;
+      addFillerBuilding(x, z, sx, sz, Math.max(8, Math.round(hgt / 3)));
+    }
+  }
+
+  // ----- 前の車道の車 -----
+  const carColors = ['#d64541', '#f5f5f2', '#2f3b52', '#4f8fc0', '#e8b93a', '#7a8a8f', '#1f1f24'];
+  const wheelGeo = new THREE.CylinderGeometry(0.38, 0.38, 0.3, 12);
+  const glassMat = mat('#3d5168');
+  const carBodyGeo = new THREE.BoxGeometry(4.2, 0.9, 1.8);
+  const cabinGeo = new THREE.BoxGeometry(2.3, 0.75, 1.6);
+  const addCar = (cx, lane, alongX) => {
+    const car = new THREE.Group();
+    const bodyMesh = new THREE.Mesh(carBodyGeo, mat(carColors[Math.floor(Math.random() * carColors.length)]));
+    bodyMesh.position.y = 0.75;
+    const cabin = new THREE.Mesh(cabinGeo, glassMat);
+    cabin.position.set(-0.2, 1.55, 0);
+    car.add(bodyMesh, cabin);
+    for (const [wx, wz] of [[1.3, 0.85], [1.3, -0.85], [-1.3, 0.85], [-1.3, -0.85]]) {
+      const wheel = new THREE.Mesh(wheelGeo, mat('#222222'));
+      wheel.rotation.x = Math.PI / 2;
+      wheel.position.set(wx, 0.38, wz);
+      car.add(wheel);
+    }
+    car.traverse((o) => { o.castShadow = true; o.receiveShadow = true; });
+    if (alongX) car.position.set(cx, 0, lane);
+    else { car.position.set(lane, 0, cx); car.rotation.y = Math.PI / 2; }
+    if (Math.random() < 0.5) car.rotation.y += Math.PI;
+    scene.add(car);
+    collidables.push(bodyMesh, cabin);
+  };
+  for (let cx = -90; cx < 90; cx += rand(9, 20)) addCar(cx, Math.random() < 0.5 ? -45.6 : -48.4, true);
+  for (let cx = -80; cx < 80; cx += rand(12, 24)) addCar(cx, Math.random() < 0.5 ? 75.6 : 78.4, true);
+  for (const side of [-1, 1]) {
+    for (let cz = -35; cz < 65; cz += rand(14, 26)) addCar(cz, side * (90 + (Math.random() < 0.5 ? -1.4 : 1.4)), false);
+  }
+
+  // ----- 電柱と電線（前の車道ぞい）-----
+  const poles = [];
+  for (let px = -90; px <= 90; px += rand(15, 20)) {
+    const top = 13 + rand(-0.4, 0.4);
+    addBox(0.5, top, 0.5, '#8a8f99', px, top / 2, -43);
+    addBox(3.2, 0.25, 0.3, '#6b707a', px, top - 0.6, -43);
+    addBox(3.2, 0.25, 0.3, '#6b707a', px, top - 1.8, -43);
+    poles.push({ x: px, top });
+  }
+  const wireMat = new THREE.LineBasicMaterial({ color: 0x3d4250 });
+  for (let i = 0; i < poles.length - 1; i++) {
+    for (const off of [0.45, 1.65]) {
+      const a = new THREE.Vector3(poles[i].x, poles[i].top - off, -43);
+      const b = new THREE.Vector3(poles[i + 1].x, poles[i + 1].top - off, -43);
+      const sag = rand(0.5, 0.9);
+      const pts = [];
+      for (let s = 0; s <= 16; s++) {
+        const t = s / 16;
+        const p = a.clone().lerp(b, t);
+        p.y -= sag * 4 * t * (1 - t);
+        pts.push(p);
+      }
+      scene.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), wireMat));
+      // 鳩がとまる線（両はしを少し切りつめ、たるみも合わせる）
+      const pa = a.clone().lerp(b, 0.06), pb = a.clone().lerp(b, 0.94);
+      pa.y -= sag * 4 * 0.06 * 0.94;
+      pb.y -= sag * 4 * 0.94 * 0.06;
+      addPerch('wire', pa, pb, sag * 0.88 * 0.88);
+    }
+  }
+
+  // 街灯（前の広場ぞい）
+  for (let lx = -80; lx <= 80; lx += 26) {
+    addBox(0.25, 7, 0.25, '#3c4048', lx, 3.5, -41);
+    addBox(0.2, 0.2, 1.4, '#3c4048', lx, 7, -41.6);
+    addBox(0.7, 0.3, 0.5, '#f4efd8', lx, 6.8, -42.3);
+  }
+
+  // ----- 前の広場：芝生・噴水・花だん・木・ベンチ -----
+  addPatch(52, 20, '#7fb069', -42, -27);
+  addPatch(52, 20, '#7fb069', 42, -27);
+  // 噴水
+  const fBase = new THREE.Mesh(new THREE.CylinderGeometry(4.2, 4.4, 0.7, 24), mat('#c9c2b4'));
+  fBase.position.set(0, 0.35, -27);
+  fBase.receiveShadow = true;
+  scene.add(fBase);
+  collidables.push(fBase);
+  const water = new THREE.Mesh(new THREE.CircleGeometry(3.8, 24), mat('#6fb3d9'));
+  water.rotation.x = -Math.PI / 2;
+  water.position.set(0, 0.72, -27);
+  scene.add(water);
+  const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.5, 2.4, 12), mat('#c9c2b4'));
+  pillar.position.set(0, 1.5, -27);
+  scene.add(pillar);
+  const bowl = new THREE.Mesh(new THREE.CylinderGeometry(1.4, 0.6, 0.5, 16), mat('#c9c2b4'));
+  bowl.position.set(0, 2.8, -27);
+  bowl.castShadow = true;
+  scene.add(bowl);
+  collidables.push(bowl);
+  addPerch('bench', new THREE.Vector3(-3.9, 0.7, -27.6), new THREE.Vector3(3.9, 0.7, -27.6)); // 噴水のふち
+  for (const fx of [-24, 24]) addFlowerBed(fx, -15.5, 8);
+  for (let tx = -85; tx < 85; tx += rand(14, 24)) {
+    if (Math.abs(tx) < 8) continue;
+    addTree(tx, rand(-38, -16), 1);
+  }
+  for (let bx = -85; bx < 85; bx += rand(12, 20)) {
+    if (Math.abs(bx) < 7) continue;
+    addBench(bx, rand(-36, -18), 1);
+  }
+  for (const gz of [-14, -20, -26, -32, -38]) {
+    addPerch('ground', new THREE.Vector3(-85, 0, gz), new THREE.Vector3(85, 0, gz));
+  }
+
+  // ----- 後ろの公園：芝生・池・遊具・道・木・ベンチ -----
+  addPatch(170, 44, '#7fb069', 0, 51);
+  addPatch(170, 3, '#d9c7a0', 0, 51, 0.03);   // 横の道
+  addPatch(3, 44, '#d9c7a0', 0, 51, 0.03);    // たての道
+  // 池
+  const rim = new THREE.Mesh(new THREE.CylinderGeometry(10, 10.4, 0.4, 32), mat('#b9b1a2'));
+  rim.position.set(38, 0.2, 44);
+  rim.receiveShadow = true;
+  scene.add(rim);
+  collidables.push(rim);
+  const pond = new THREE.Mesh(new THREE.CircleGeometry(9.3, 32), mat('#5ea4cf'));
+  pond.rotation.x = -Math.PI / 2;
+  pond.position.set(38, 0.42, 44);
+  scene.add(pond);
+  addPerch('bench', new THREE.Vector3(30, 0.4, 37), new THREE.Vector3(46, 0.4, 37)); // 池のふち
+  // 遊具（すべり台とブランコ）
+  addBox(1.6, 3, 1.6, '#e85d4a', -36, 1.5, 44);                 // すべり台の台
+  const slide = addBox(1.2, 0.15, 6, '#f2c14e', -36, 1.6, 48);   // すべる所
+  slide.rotation.x = 0.5;
+  addBox(0.15, 3.2, 0.15, '#4a6fa5', -46, 1.6, 40);              // ブランコの柱
+  addBox(0.15, 3.2, 0.15, '#4a6fa5', -40, 1.6, 40);
+  addBox(6.2, 0.2, 0.2, '#4a6fa5', -43, 3.2, 40);                // ブランコの横棒
+  for (const sx of [-44.5, -41.5]) addBox(0.9, 0.12, 0.5, '#6b4f3a', sx, 0.7, 40);
+  addPerch('bench', new THREE.Vector3(-45.8, 3.35, 40), new THREE.Vector3(-40.2, 3.35, 40)); // ブランコの横棒の上
+  for (const fx of [-14, 14]) addFlowerBed(fx, 47, 6);
+  for (let i = 0; i < 18; i++) {
+    const tx = rand(-80, 80), tz = rand(32, 70);
+    if (Math.abs(tx) < 4 || Math.abs(tz - 51) < 3 || Math.hypot(tx - 38, tz - 44) < 13 || Math.hypot(tx + 40, tz - 44) < 9) continue;
+    addTree(tx, tz, rand(0.9, 1.2));
+  }
+  for (let bx = -70; bx < 70; bx += rand(14, 22)) {
+    if (Math.abs(bx) < 5) continue;
+    addBench(bx, 54, -1);
+  }
+  for (const gz of [41, 48, 58, 66]) {
+    addPerch('ground', new THREE.Vector3(-80, 0, gz), new THREE.Vector3(80, 0, gz));
+  }
+}
+
+// =====================================================
+//  鳩の3Dモデル（図形を組み合わせて作る。あとで差し替えやすいように1か所にまとめる）
+// =====================================================
+// 本物の鳩によくいる毛色（灰色に黒い帯・ごま模様・黒っぽい・茶色っぽい）
+const PIGEON_PALETTES = [
+  { body: '#9099ab', wing: '#a9b1c0', head: '#6c7486', tail: '#79818f', bar: '#2c3039', belly: '#a3abba' },
+  { body: '#7f8799', wing: '#8d95a6', head: '#5e6677', tail: '#69707f', bar: '#2a2d35', belly: '#8d95a6' },
+  { body: '#5c5f67', wing: '#686b72', head: '#47494f', tail: '#4e5056', bar: '#25262a', belly: '#66696f' },
+  { body: '#b3a397', wing: '#c6b7a7', head: '#958478', tail: '#9c8b7e', bar: '#6b5a4f', belly: '#c2b4a8' },
+];
+// 色ごとの材質（見た目の設定）をまとめて作っておく
+const paletteMats = PIGEON_PALETTES.map((pl) => ({
+  body: mat(pl.body), wing: mat(pl.wing), head: mat(pl.head), tail: mat(pl.tail), bar: mat(pl.bar), belly: mat(pl.belly),
+}));
+// 首のきらめきは、光が当たるとつやが出る材質にする
+function sheenMat(color) {
+  const m = new THREE.MeshPhongMaterial({ shininess: 80, specular: new THREE.Color('#9fffe0') });
+  m.color = new THREE.Color(color).convertSRGBToLinear();
+  return m;
+}
+const commonMats = {
+  neck: sheenMat('#4f8f78'), neck2: sheenMat('#7d5f9c'),
+  beak: mat('#3b3a3a'), cere: mat('#efeee8'), eye: mat('#e8742a'), pupil: mat('#111111'),
+  eyeRing: mat('#8a8f99'), foot: mat('#d9616a'),
+};
+const geo = {
+  sphere: new THREE.SphereGeometry(1, 20, 14),
+  cone: new THREE.ConeGeometry(0.03, 0.11, 8),
+  feather: new THREE.BoxGeometry(0.3, 0.012, 0.06),   // つばさ・しっぽの羽1枚
+  covert: new THREE.BoxGeometry(0.3, 0.03, 0.22),     // つばさの付け根の部分
+  bar: new THREE.BoxGeometry(0.035, 0.008, 0.2),
+  leg: new THREE.CylinderGeometry(0.014, 0.012, 0.1, 6),
+  toe: new THREE.BoxGeometry(0.06, 0.01, 0.012),
+};
+
+function part(g, m, x, y, z, sx, sy, sz) {
+  const mesh = new THREE.Mesh(g, m);
+  mesh.position.set(x, y, z);
+  if (sx) mesh.scale.set(sx, sy, sz);
+  return mesh;
+}
+
+// 頭が +x の向きになるように作る。当たり判定の部位（zones）もここで決める
+function makePigeonModel() {
+  const pm = paletteMats[Math.floor(Math.random() * paletteMats.length)];
+  const root = new THREE.Group();
+  const body = new THREE.Group();
+  root.add(body);
+
+  // 胴体：背中・胸・おなかの3つの楕円で、ふっくらした形にする
+  const torso = part(geo.sphere, pm.body, -0.02, 0.3, 0, 0.31, 0.19, 0.18);
+  torso.castShadow = true; // 影は胴体だけ（軽くするため）
+  body.add(torso);
+  body.add(part(geo.sphere, pm.belly, 0.12, 0.31, 0, 0.19, 0.18, 0.165));
+  body.add(part(geo.sphere, pm.belly, -0.06, 0.24, 0, 0.2, 0.1, 0.14));
+
+  // しっぽ：羽を5枚、扇のように並べる＋先の黒い帯
+  const tail = new THREE.Group();
+  tail.position.set(-0.26, 0.33, 0);
+  tail.rotation.z = 0.18;
+  for (let i = -2; i <= 2; i++) {
+    const f = part(geo.feather, pm.tail, -0.15, 0, i * 0.03);
+    f.rotation.y = i * 0.12;
+    tail.add(f);
+  }
+  tail.add(part(geo.bar, pm.bar, -0.28, 0.008, 0, 1, 1, 0.8));
+  body.add(tail);
+
+  // 首：緑と紫につやめく
+  body.add(part(geo.sphere, commonMats.neck, 0.19, 0.43, 0, 0.1, 0.12, 0.1));
+  body.add(part(geo.sphere, commonMats.neck2, 0.16, 0.37, 0, 0.12, 0.1, 0.125));
+
+  // 頭（歩くときに前後にふる・ついばむので、まとめて動かす）。鳩の頭は体にくらべて小さい
+  const head = new THREE.Group();
+  head.position.set(0.22, 0.45, 0);
+  head.add(part(geo.sphere, pm.head, 0.06, 0.06, 0, 0.1, 0.095, 0.09));
+  const beak = part(geo.cone, commonMats.beak, 0.19, 0.045, 0);
+  beak.rotation.z = -Math.PI / 2;
+  head.add(beak);
+  head.add(part(geo.sphere, commonMats.cere, 0.145, 0.07, 0, 0.028, 0.02, 0.026)); // くちばしの付け根の白いところ
+  for (const side of [1, -1]) {
+    head.add(part(geo.sphere, commonMats.eyeRing, 0.1, 0.085, 0.072 * side, 0.03, 0.03, 0.02));
+    head.add(part(geo.sphere, commonMats.eye, 0.105, 0.085, 0.08 * side, 0.024, 0.024, 0.016));
+    head.add(part(geo.sphere, commonMats.pupil, 0.11, 0.085, 0.087 * side, 0.011, 0.011, 0.008));
+  }
+  body.add(head);
+
+  // つばさ：付け根の部分＋黒い2本線＋風切り羽4枚（飛ぶときは扇のように開く）
+  const wings = [];
+  for (const side of [1, -1]) {
+    const pivot = new THREE.Group();
+    pivot.position.set(-0.02, 0.42, 0.15 * side);
+    pivot.add(part(geo.covert, pm.wing, 0, 0, 0.11 * side));
+    pivot.add(part(geo.bar, pm.bar, -0.04, 0.018, 0.11 * side));
+    pivot.add(part(geo.bar, pm.bar, -0.1, 0.018, 0.11 * side));
+    const fans = [];
+    for (let i = 0; i < 4; i++) {
+      const fan = new THREE.Group();
+      fan.position.set(0.02, 0, (0.2 + i * 0.02) * side);
+      const f = part(geo.feather, i < 2 ? pm.bar : pm.wing, -0.12, 0, 0.03 * side, 1.1, 1, 1);
+      fan.add(f);
+      pivot.add(fan);
+      fans.push(fan);
+    }
+    body.add(pivot);
+    wings.push({ pivot, side, fans });
+  }
+
+  // 足：ピンクの足と、前に3本・後ろに1本の指
+  const feet = new THREE.Group();
+  for (const side of [1, -1]) {
+    feet.add(part(geo.leg, commonMats.foot, 0.02, 0.06, 0.055 * side));
+    for (const a of [-0.5, 0, 0.5]) {
+      const toe = part(geo.toe, commonMats.foot, 0.05, 0.005, 0.055 * side + Math.sin(a) * 0.02);
+      toe.rotation.y = -a;
+      feet.add(toe);
+    }
+    feet.add(part(geo.toe, commonMats.foot, -0.01, 0.005, 0.055 * side, 0.6, 1, 1));
+  }
+  root.add(feet);
+
+  root.scale.setScalar(CONFIG.PIGEON_LEN);
+
+  // 当たり判定の部位：鳩の中での位置と半径（鳩の長さ1あたり）
+  const zones = [
+    { zone: 'head', obj: head, at: new THREE.Vector3(0.06, 0.06, 0), r: 0.14 },
+    { zone: 'body', obj: body, at: new THREE.Vector3(0.0, 0.3, 0), r: 0.23 },
+    { zone: 'body', obj: body, at: new THREE.Vector3(0.14, 0.34, 0), r: 0.19 },
+    { zone: 'wing', obj: tail, at: new THREE.Vector3(-0.15, 0, 0), r: 0.13 },
+  ];
+  for (const w of wings) zones.push({ zone: 'wing', obj: w.pivot, at: new THREE.Vector3(0, 0, 0.2 * w.side), r: 0.14 });
+  return { root, body, head, wings, feet, zones };
+}
+
+// =====================================================
+//  鳩をつくる・動かす
+// =====================================================
+function randomPigeonType() {
+  const mix = CONFIG.PIGEON_MIX;
+  const total = mix.stand + mix.walk + mix.fly;
+  let r = Math.random() * total;
+  if ((r -= mix.stand) < 0) return 'stand';
+  if ((r -= mix.walk) < 0) return 'walk';
+  return 'fly';
+}
+
+// 今の照準の方向から近いか（新しい鳩を目の前に出さないため）
+function nearAim(p, deg) {
+  const dir = new THREE.Vector3();
+  camera.getWorldDirection(dir);
+  const to = p.clone().sub(CAM_POS).normalize();
+  return dir.angleTo(to) < deg * DEG;
+}
+
+// 指定した種類の場所から、ランダムに1か所えらぶ
+function randomSpot(kinds, avoidPos, avoidDist, avoidAim) {
+  const list = perches.filter((p) => kinds.includes(p.kind));
+  if (list.length === 0) return null;
+  let spot = null;
+  for (let tries = 0; tries < 30; tries++) {
+    const perch = list[Math.floor(Math.random() * list.length)];
+    const t = rand(perch.t0, perch.t1);
+    const pos = perch.pointAt(t);
+    spot = { perch, t, pos };
+    const tooClose = pigeons.some((q) => q.alive && q.pos.distanceTo(pos) < CONFIG.PIGEON_LEN * 2);
+    const nearAvoid = avoidPos && avoidPos.distanceTo(pos) < avoidDist;
+    const inAim = avoidAim && nearAim(pos, 18);
+    if (!tooClose && !nearAvoid && !inAim && !isHidden(pos)) return spot;
+  }
+  return spot; // どうしても見つからなければ妥協する
+}
+
+// カメラから見て、建物や木の陰に隠れてしまう場所か（隠れる場所には鳩を置かない）
+const hideRay = new THREE.Raycaster();
+function isHidden(pos) {
+  const c = pos.clone();
+  c.y += 0.35 * CONFIG.PIGEON_LEN;
+  const dir = c.clone().sub(CAM_POS);
+  const len = dir.length();
+  hideRay.set(CAM_POS, dir.normalize());
+  hideRay.far = len;
+  const h = hideRay.intersectObjects(collidables, false)[0];
+  return !!h && h.distance < len - 0.5;
+}
+
+// 場所の線にそって進むときの向き
+function perchHeading(perch, dir) {
+  const d = perch.b.clone().sub(perch.a);
+  return Math.atan2(-d.z * dir, d.x * dir);
+}
+
+// type: 'stand'（止まる）, 'walk'（歩く）, 'fly'（飛ぶ）
+function spawnPigeon(type, avoidAim) {
+  const p = {
+    alive: true, state: type, model: null,
+    pos: new THREE.Vector3(), heading: rand(0, Math.PI * 2), t: rand(0, 10),
+  };
+  if (type === 'fly') {
+    // 街の上をぐるっと円をえがいて飛ぶ
+    for (let i = 0; i < 20; i++) {
+      // カメラのまわり、どの方向にも飛ぶ
+      const a = rand(0, Math.PI * 2), r = rand(38, 70);
+      p.center = new THREE.Vector3(Math.sin(a) * r, rand(20, 30), CAM_POS.z - Math.cos(a) * r);
+      p.radius = rand(8, 16);
+      if (!avoidAim || !nearAim(p.center, 25)) break;
+    }
+    p.angle = rand(0, Math.PI * 2);
+    p.spin = (Math.random() < 0.5 ? 1 : -1) * CONFIG.FLY_SPEED / p.radius;
+    p.pos.set(p.center.x + Math.cos(p.angle) * p.radius, p.center.y, p.center.z + Math.sin(p.angle) * p.radius);
+  } else {
+    const kinds = type === 'walk' ? ['ground', 'roof'] : ['roof', 'wire', 'bench', 'ground'];
+    const spot = randomSpot(kinds, null, 0, avoidAim);
+    if (!spot) return;
+    p.perch = spot.perch;
+    p.pt = spot.t;
+    p.pos.copy(spot.pos);
+    p.dir = Math.random() < 0.5 ? 1 : -1;
+    p.pauseTimer = 0;
+    p.turnTimer = rand(2, 6);
+    p.heading = perchHeading(p.perch, p.dir) + (type === 'stand' ? rand(-1.2, 1.2) : 0);
+  }
+  p.model = makePigeonModel();
+  scene.add(p.model.root);
+  pigeons.push(p);
+}
+
+// 鳩の点数（いまの動きで決まる）
+function scoreFor(p) {
+  if (p.state === 'fly' || p.state === 'flee' || p.state === 'landing') return CONFIG.SCORE_FLY;
+  if (p.state === 'walk') return CONFIG.SCORE_WALK;
+  return CONFIG.SCORE_STAND;
+}
+
+// 当たり判定の中心（鳩の体のまん中）
+// 弾の通り道が、どの部位に当たるかを調べる（当たらなければ null）
+function zoneHit(p, ray) {
+  p.model.root.updateMatrixWorld(true);
+  let found = null;
+  for (const z of p.model.zones) {
+    const c = z.at.clone().applyMatrix4(z.obj.matrixWorld);
+    const r = z.r * CONFIG.PIGEON_LEN;
+    const d = ray.distanceToPoint(c);
+    if (d <= r) {
+      // 弾の通り道が、部位のまん中に近いほど「その部位に当たった」とみなす
+      const along = c.clone().sub(ray.origin).dot(ray.direction);
+      const closeness = d / r;
+      if (!found || closeness < found.closeness) found = { zone: z.zone, along, closeness };
+    }
+  }
+  return found;
+}
+
+function hitCenter(p) {
+  return p.pos.clone().add(new THREE.Vector3(0, 0.35 * CONFIG.PIGEON_LEN, 0));
+}
+
+// 鳩をおどろかせて飛び立たせる
+function startle(p, from) {
+  p.state = 'flee';
+  p.fleeTimer = rand(CONFIG.FLEE_TIME_MIN, CONFIG.FLEE_TIME_MAX);
+  const away = p.pos.clone().sub(from);
+  away.y = 0;
+  if (away.lengthSq() < 0.01) away.set(rand(-1, 1), 0, rand(-1, 1));
+  away.normalize().multiplyScalar(CONFIG.FLEE_SPEED * rand(0.7, 1.0));
+  p.vel = new THREE.Vector3(away.x, CONFIG.FLEE_SPEED * rand(0.4, 0.7), away.z);
+  p.perch = null;
+}
+
+function updatePigeon(p, dt) {
+  p.t += dt;
+
+  if (p.state === 'stand') {
+    // ときどき向きを変える
+    p.turnTimer -= dt;
+    if (p.turnTimer <= 0) { p.heading += rand(-2, 2); p.turnTimer = rand(2, 6); }
+
+  } else if (p.state === 'walk') {
+    // ときどき立ち止まりながら、行ったり来たりする
+    if (p.pauseTimer > 0) {
+      p.pauseTimer -= dt;
+    } else {
+      const len = p.perch.a.distanceTo(p.perch.b);
+      p.pt += p.dir * CONFIG.WALK_SPEED * dt / len;
+      if (p.pt < p.perch.t0) { p.pt = p.perch.t0; p.dir = 1; }
+      if (p.pt > p.perch.t1) { p.pt = p.perch.t1; p.dir = -1; }
+      if (Math.random() < dt * 0.25) p.pauseTimer = rand(0.5, 1.5);
+      if (Math.random() < dt * 0.1) p.dir *= -1;
+      p.heading = perchHeading(p.perch, p.dir);
+    }
+    p.pos.copy(p.perch.pointAt(p.pt));
+
+  } else if (p.state === 'fly') {
+    // 円をえがいて、上下にふわふわしながら飛ぶ
+    p.angle += p.spin * dt;
+    p.pos.set(
+      p.center.x + Math.cos(p.angle) * p.radius,
+      p.center.y + Math.sin(p.t * 1.3) * 1.5,
+      p.center.z + Math.sin(p.angle) * p.radius
+    );
+    // 進む向き（円の接線）
+    const vx = -Math.sin(p.angle) * p.spin, vz = Math.cos(p.angle) * p.spin;
+    p.heading = Math.atan2(-vz, vx);
+
+  } else if (p.state === 'flee') {
+    // 驚いて飛び去る
+    p.pos.addScaledVector(p.vel, dt);
+    p.vel.y *= Math.pow(0.35, dt);  // だんだん上昇がゆるやかになる
+    if (Math.abs(p.pos.x) > 120) p.vel.x = -Math.sign(p.pos.x) * Math.abs(p.vel.x);
+    if (p.pos.z > 110) p.vel.z = -Math.abs(p.vel.z);
+    if (p.pos.z < -115) p.vel.z = Math.abs(p.vel.z);
+    p.pos.y = Math.min(p.pos.y, 50);
+    p.heading = Math.atan2(-p.vel.z, p.vel.x);
+    p.fleeTimer -= dt;
+    if (p.fleeTimer <= 0) {
+      // 街の別の場所（屋根・電線・ベンチ）をえらんで降りに行く
+      const spot = randomSpot(['roof', 'wire', 'bench'], p.pos, 20, false);
+      if (spot) {
+        p.state = 'landing';
+        p.target = spot;
+      } else {
+        p.fleeTimer = 1;
+      }
+    }
+
+  } else if (p.state === 'landing') {
+    // 目的地へまっすぐ飛んで、着いたら止まる鳩にもどる
+    const to = p.target.pos.clone().sub(p.pos);
+    const d = to.length();
+    const step = CONFIG.FLEE_SPEED * 0.8 * dt;
+    if (d <= step + 0.05) {
+      p.pos.copy(p.target.pos);
+      p.state = 'stand';
+      p.perch = p.target.perch;
+      p.pt = p.target.t;
+      p.turnTimer = rand(2, 6);
+    } else {
+      p.pos.addScaledVector(to, step / d);
+      p.heading = Math.atan2(-to.z, to.x);
+    }
+  }
+
+  // ここから下は見た目（モデルを動かす）
+  const m = p.model;
+  const flying = p.state === 'fly' || p.state === 'flee' || p.state === 'landing';
+  m.root.position.copy(p.pos);
+  m.root.rotation.y = p.heading;
+  m.feet.visible = !flying;
+  // 歩く鳩は体を少し上下させ、止まる鳩はときどき頭を下げる（ついばむ）
+  const bob = p.state === 'walk' && p.pauseTimer <= 0 ? Math.abs(Math.sin(p.t * 10)) * 0.03 : 0;
+  m.body.position.y = bob;
+  m.head.rotation.z = p.state === 'stand' && Math.sin(p.t * 2) > 0.85 ? -0.6 : 0;
+  // 歩くときは、本物の鳩のように首を前後にふる
+  m.head.position.x = 0.22 + (p.state === 'walk' && p.pauseTimer <= 0 ? Math.sin(p.t * 10) * 0.04 : 0);
+  // つばさ：飛んでいるときはパタパタ、止まっているときはたたむ
+  for (const w of m.wings) {
+    const flap = Math.sin(p.t * 18);
+    const a = flying ? -0.9 * flap : 1.35;
+    w.pivot.rotation.x = a * w.side;
+    // 風切り羽：飛ぶときは扇のように開き、止まっているときは重ねてたたむ
+    w.fans.forEach((fan, i) => { fan.rotation.y = flying ? -(i - 1.5) * 0.18 * w.side * (1.2 + flap * 0.3) : 0; });
+  }
+  m.body.rotation.z = flying ? -0.15 : 0; // 飛ぶときは少し前のめり
+}
+
+function removePigeon(p) {
+  p.alive = false;
+  scene.remove(p.model.root);
+}
+
+// =====================================================
+//  命中・外れの演出（羽・血・土ぼこり）
+//  たくさん出しても重くならないように、形と材質は使い回し、消えるときは小さくして消す
+// =====================================================
+// 羽の形（先がとがった細長い葉っぱのような形）
+const featherGeo = (() => {
+  const sh = new THREE.Shape();
+  sh.moveTo(-0.28, 0);
+  sh.quadraticCurveTo(-0.05, 0.13, 0.28, 0.01);
+  sh.quadraticCurveTo(-0.05, -0.09, -0.28, 0);
+  return new THREE.ShapeGeometry(sh, 4);
+})();
+const featherMats = ['#ffffff', '#dfe3ec', '#aab2c2', '#8f98ab', '#6c7486'].map((c) => {
+  const m = mat(c).clone();
+  m.side = THREE.DoubleSide;
+  return m;
+});
+const puffGeo = new THREE.SphereGeometry(0.3, 10, 8);
+
+// 羽がはじけ飛んで、ひらひら舞い落ちる
+function addFeathers(pos, shotDir) {
+  for (let i = 0; i < CONFIG.FEATHER_AMOUNT; i++) {
+    const m = new THREE.Mesh(featherGeo, featherMats[i % featherMats.length]);
+    m.position.copy(pos);
+    m.rotation.set(rand(0, 6), rand(0, 6), rand(0, 6));
+    const s = rand(0.6, 1.4);
+    m.scale.setScalar(s);
+    scene.add(m);
+    // はじめは勢いよく四方へ（弾の進む向きに多め）
+    const v = new THREE.Vector3(rand(-1, 1), rand(-0.3, 1), rand(-1, 1)).normalize().multiplyScalar(rand(4, 11));
+    v.addScaledVector(shotDir, rand(2, 6));
+    feathers.push({ mesh: m, vel: v, size: s, spin: new THREE.Vector3(rand(-8, 8), rand(-8, 8), rand(-8, 8)), life: rand(1.6, 2.6) });
+  }
+}
+
+// 血がはじけ飛ぶ（BLOOD_EFFECT が false なら何もしない）
+const dropGeo = new THREE.SphereGeometry(0.09, 6, 5);
+const dropMats = ['#b3121f', '#8e0c18', '#d4222f'].map((c) => mat(c));
+const splatGeo = new THREE.CircleGeometry(0.35, 10);
+const splatMat = (() => {
+  const m = mat('#7a0a14').clone();
+  m.polygonOffset = true;        // 地面とちらつかないようにする
+  m.polygonOffsetFactor = -2;
+  return m;
+})();
+function addBlood(pos, shotDir) {
+  if (!CONFIG.BLOOD_EFFECT) return;
+  for (let i = 0; i < CONFIG.BLOOD_AMOUNT; i++) {
+    const m = new THREE.Mesh(dropGeo, dropMats[i % dropMats.length]);
+    m.position.copy(pos);
+    const s = rand(0.5, 1.8);
+    m.scale.setScalar(s);
+    scene.add(m);
+    // 弾の進む向き（奥）へ強く、まわりにもはじける
+    const v = new THREE.Vector3(rand(-1, 1), rand(-0.2, 1), rand(-1, 1)).normalize().multiplyScalar(rand(3, 9));
+    v.addScaledVector(shotDir, rand(4, 12));
+    drops.push({ mesh: m, vel: v, size: s, life: rand(0.9, 1.5) });
+  }
+  // 赤いもや（2段階で広がる）
+  addPuff(pos, 0xa01020, CONFIG.PIGEON_LEN * 0.7);
+  addPuff(pos.clone().addScaledVector(shotDir, 1.2), 0x7a0a14, CONFIG.PIGEON_LEN * 0.5);
+}
+
+// 地面に落ちた血の跡（しばらく残る。多くなりすぎたら古いものから消す）
+function addSplat(x, z, size) {
+  const m = new THREE.Mesh(splatGeo, splatMat);
+  m.rotation.x = -Math.PI / 2;
+  m.position.set(x, 0.035, z);
+  m.scale.set(size * rand(0.8, 1.6), size * rand(0.8, 1.6), 1);
+  scene.add(m);
+  splats.push(m);
+  if (splats.length > 150) scene.remove(splats.shift());
+}
+
+// 土ぼこり（外れ）や、命中したときの「ぽふっ」
+function addPuff(pos, color, size) {
+  const m = new THREE.Mesh(puffGeo, new THREE.MeshLambertMaterial({ color: color || 0xb8a68a, transparent: true }));
+  m.position.copy(pos);
+  m.userData.size = size || 1;
+  scene.add(m);
+  puffs.push({ mesh: m, life: 0.5 });
+}
+
+// =====================================================
+//  ゲームの流れ（開始・撃つ・終了・一時停止）
+// =====================================================
+function startGame() {
+  for (const p of pigeons) removePigeon(p);
+  for (const f of feathers) scene.remove(f.mesh);
+  for (const p of puffs) { scene.remove(p.mesh); p.mesh.material.dispose(); }
+  for (const d of drops) scene.remove(d.mesh);
+  for (const m of splats) scene.remove(m);
+  splats = [];
+
+  yaw = 0;
+  pitch = -0.15;
+  timeLeft = CONFIG.TIME_LIMIT;
+  ammo = CONFIG.MAX_AMMO;
+  score = 0; shots = 0; hits = 0;
+  reloadTimer = 0; endTimer = -1;
+  pigeons = []; respawnTimers = []; feathers = []; puffs = []; drops = []; floatTexts = [];
+  scopeOn = false; scopeWant = false; scopeAnim = 0; paused = false;
+  recoil = 0; slowTimer = 0; hitMarkerTimer = 0; hitFlashTimer = 0; fovPunch = 0;
+  combo = 0; comboText = null; zoneText = null; headshots = 0;
+  activePointers.clear();
+  updateZoom();
+  applyCamera(0, 0);
+
+  for (let i = 0; i < CONFIG.PIGEON_COUNT; i++) spawnPigeon(randomPigeonType(), false);
+
+  gameState = 'playing';
+  document.body.classList.add('playing');
+  ui.titleOverlay.classList.add('hidden');
+  ui.resultOverlay.classList.add('hidden');
+  ui.pauseOverlay.classList.add('hidden');
+  updateUI(true);
+  checkOrientation();
+}
+
+const raycaster = new THREE.Raycaster();
+
+function fire() {
+  if (gameState !== 'playing' || paused || reloadTimer > 0 || ammo <= 0) return;
+  ammo--;
+  shots++;
+  reloadTimer = CONFIG.RELOAD_TIME;
+  recoil = 1;
+  flashTimer = 0.08;
+  muzzleTimer = 0.06;
+  play('shot');
+  if (ammo > 0) play('reload');
+
+  // 弾の向き。スコープなしなら、画面上で少しずれる
+  applyCamera(0, 0);
+  const ndc = new THREE.Vector2(0, 0);
+  if (!scopeOn) {
+    const r = CONFIG.NO_SCOPE_SPREAD_PX * Math.sqrt(Math.random());
+    const a = Math.random() * Math.PI * 2;
+    ndc.x = (Math.cos(a) * r) / (W / 2);
+    ndc.y = (Math.sin(a) * r) / (H / 2);
+  }
+  raycaster.setFromCamera(ndc, camera);
+  const ray = raycaster.ray;
+
+  // 建物や地面に当たる場所
+  const wallHit = raycaster.intersectObjects(collidables, false)[0];
+  const wallDist = wallHit ? wallHit.distance : Infinity;
+
+  // 鳩に当たったか：弾の通り道と、鳩の部位（頭・胴・羽）との距離で判定（建物の後ろの鳩には当たらない）
+  // どの部位にも当たらなくても、体の近くを通れば「かすり」
+  const hitR = CONFIG.PIGEON_LEN * CONFIG.HIT_RATE;
+  let target = null, best = Infinity, hitZone = 'graze';
+  for (const p of pigeons) {
+    if (!p.alive) continue;
+    const c = hitCenter(p);
+    const along = c.clone().sub(ray.origin).dot(ray.direction);
+    if (along < 0 || along > wallDist + hitR) continue;
+    if (ray.distanceToPoint(c) > hitR) continue;
+    // 部位ごとに調べる。いちばん手前で当たった部位を採用
+    const z = zoneHit(p, ray);
+    const key = z ? z.along : along + hitR; // かすりは部位より優先度を下げる
+    if (key < best) { best = key; target = p; hitZone = z ? z.zone : 'graze'; }
+  }
+
+  let impact = null;
+  if (target) {
+    impact = hitCenter(target);
+    const zoneInfo = CONFIG.ZONES[hitZone];
+    const pts = Math.max(10, Math.round(scoreFor(target) * zoneInfo.mult / 10) * 10);
+    score += pts;
+    hits++;
+    if (hitZone === 'head') headshots++;
+    if (zoneInfo.label) zoneText = { text: zoneInfo.label, life: 1.1, head: hitZone === 'head' };
+    removePigeon(target);
+    addFeathers(impact, ray.direction);
+    addPuff(impact, 0xffffff, CONFIG.PIGEON_LEN * 0.6);
+    addBlood(impact, ray.direction);
+    floatTexts.push({ pos: impact.clone(), text: '+' + pts, life: 1.2, big: pts >= CONFIG.SCORE_FLY });
+    respawnTimers.push(CONFIG.RESPAWN_DELAY);
+    // 爽快感の演出：一瞬スロー・ヒットマーク・少しズーム・画面のふちが光る
+    slowTimer = CONFIG.SLOW_TIME;
+    hitMarkerTimer = 0.4;
+    hitFlashTimer = 0.35;
+    fovPunch = 1;
+    hitShake = 1;
+    combo++;
+    if (combo >= 2) comboText = { text: combo + '連続ヒット！', life: 1.3 };
+    play('hit', combo);
+  } else {
+    combo = 0; // 外したら連続はリセット
+    if (wallHit) {
+      impact = wallHit.point.clone();
+      addPuff(impact);
+    }
+  }
+  pigeons = pigeons.filter((p) => p.alive);
+
+  // 弾の近くの鳩は驚いて飛び立つ（当たっても外れても）
+  const startleR = CONFIG.STARTLE_RADIUS * CONFIG.PIGEON_LEN;
+  let anyStartled = false;
+  for (const p of pigeons) {
+    const c = hitCenter(p);
+    const near = impact ? c.distanceTo(impact) <= startleR : ray.distanceToPoint(c) <= startleR;
+    if (near) { startle(p, impact || c); anyStartled = true; }
+  }
+  if (anyStartled) play('flap');
+
+  if (ammo <= 0) endTimer = CONFIG.END_DELAY;
+  updateUI(true);
+}
+
+function endGame() {
+  gameState = 'result';
+  scopeOn = false; scopeWant = false; scopeAnim = 0;
+  updateZoom();
+  activePointers.clear();
+  document.body.classList.remove('playing');
+
+  // 命中率（1発も撃っていなければ「―」）
+  const rate = shots > 0 ? Math.round((hits / shots) * 100) + '%' : '―';
+  ui.resultScore.textContent = score;
+  ui.resultHits.textContent = '命中 ' + hits + ' / ' + shots + '発（命中率 ' + rate + '）・ヘッドショット ' + headshots + '回';
+
+  const isNew = score > highScore;
+  let saved = true;
+  if (isNew) {
+    highScore = score;
+    saved = saveHighScore(highScore);
+  }
+  ui.newRecord.classList.toggle('hidden', !isNew);
+  ui.saveError.classList.toggle('hidden', saved);
+  ui.resultHigh.textContent = highScore;
+  ui.titleHigh.textContent = highScore;
+  ui.reloadText.classList.add('hidden');
+  ui.resultOverlay.classList.remove('hidden');
+  play('finish', isNew);
+}
+
+function pauseGame() {
+  if (gameState !== 'playing' || paused) return;
+  paused = true;
+  activePointers.clear();
+  ui.pauseOverlay.classList.remove('hidden');
+}
+
+function resumeGame() {
+  if (isPortrait()) return; // 縦向きのままでは再開しない
+  paused = false;
+  lastTime = performance.now(); // 止まっていた時間をとばす
+  ui.pauseOverlay.classList.add('hidden');
+}
+
+// スコープボタン：ライフルを持ち上げてのぞく／下ろす（のぞききるまでは拡大しない）
+function toggleScope() {
+  if (gameState !== 'playing' || paused) return;
+  scopeWant = !scopeWant;
+  play('scope', scopeWant);
+  if (!scopeWant) scopeOn = false; // 下ろすときは、すぐにスコープの画面をやめる
+  updateZoom();
+  updateUI(true);
+}
+
+// スコープのときは視野をせまくして拡大する
+function baseFov() {
+  const fov = CONFIG.FOV * DEG;
+  const zoomed = 2 * Math.atan(Math.tan(fov / 2) / CONFIG.SCOPE_ZOOM);
+  return (scopeOn ? zoomed : fov) / DEG;
+}
+function updateZoom() {
+  camera.fov = baseFov() * (1 - 0.1 * fovPunch); // 命中したときは少しだけ寄る
+  camera.updateProjectionMatrix();
+}
+
+// カメラの向きを反映する（sx, sy は撃ったときのゆれ）
+function applyCamera(sx, sy) {
+  camera.rotation.y = yaw + sx;
+  camera.rotation.x = pitch + sy;
+  camera.updateMatrixWorld();
+}
+
+// =====================================================
+//  毎フレームの更新
+// =====================================================
+function update(realDt) {
+  // 演出のタイマーは本当の時間で進める
+  if (recoil > 0) recoil = Math.max(0, recoil - realDt * 5);
+  if (fovPunch > 0) fovPunch = Math.max(0, fovPunch - realDt * 2.5);
+  if (hitShake > 0) hitShake = Math.max(0, hitShake - realDt * 3.5);
+  if (muzzleTimer > 0) muzzleTimer -= realDt;
+  // ライフルを持ち上げる・下ろす（約0.2秒）。持ち上げきったらスコープの画面にする
+  scopeAnim = clamp(scopeAnim + (scopeWant ? 1 : -1) * realDt / 0.2, 0, 1);
+  if (scopeWant && scopeAnim >= 1 && !scopeOn) { scopeOn = true; updateZoom(); }
+  if (hitMarkerTimer > 0) hitMarkerTimer -= realDt;
+  if (hitFlashTimer > 0) hitFlashTimer -= realDt;
+  if (comboText) { comboText.life -= realDt; if (comboText.life <= 0) comboText = null; }
+  if (zoneText) { zoneText.life -= realDt; if (zoneText.life <= 0) zoneText = null; }
+  // 命中スロー中は、鳩や羽の動き（ゲームの時間）だけゆっくりにする
+  let dt = realDt;
+  if (slowTimer > 0) {
+    slowTimer -= realDt;
+    dt = realDt * CONFIG.SLOW_RATE;
+  }
+  if (gameState !== 'playing') {
+    // タイトル・結果画面では、街をゆっくり見わたす
+    titleTime += dt;
+    yaw = titleTime * 0.06; // ゆっくり一周する
+    pitch = -0.12;
+    return;
+  }
+  if (paused) return;
+
+  timeLeft -= realDt;
+  if (reloadTimer > 0) reloadTimer = Math.max(0, reloadTimer - realDt);
+  if (flashTimer > 0) flashTimer -= realDt;
+
+  for (const p of pigeons) updatePigeon(p, dt);
+
+  // 新しい鳩を出す（今見ている場所からは離れたところに）
+  for (let i = respawnTimers.length - 1; i >= 0; i--) {
+    respawnTimers[i] -= dt;
+    if (respawnTimers[i] <= 0) {
+      respawnTimers.splice(i, 1);
+      spawnPigeon(randomPigeonType(), true);
+    }
+  }
+
+  // 羽：はじけた勢いがすぐ弱まり、空気にゆられてひらひら落ちる。最後は小さくなって消える
+  for (const f of feathers) {
+    const drag = Math.pow(0.08, dt);
+    f.vel.x *= drag;
+    f.vel.z *= drag;
+    f.vel.y = f.vel.y * drag - 2.5 * dt;
+    if (f.vel.y < -1.3) f.vel.y = -1.3;
+    f.mesh.position.addScaledVector(f.vel, dt);
+    f.mesh.position.x += Math.sin(f.mesh.rotation.y * 2) * 0.6 * dt;
+    f.mesh.rotation.x += f.spin.x * dt;
+    f.mesh.rotation.y += f.spin.y * dt;
+    f.mesh.rotation.z += f.spin.z * dt;
+    f.life -= dt;
+    f.mesh.scale.setScalar(f.size * clamp(f.life / 0.5, 0, 1));
+    if (f.life <= 0) scene.remove(f.mesh);
+  }
+  feathers = feathers.filter((f) => f.life > 0);
+
+  // 血の粒：放物線をえがいて落ち、地面に着いたら血の跡になる
+  for (const d of drops) {
+    d.vel.y -= 16 * dt;
+    d.mesh.position.addScaledVector(d.vel, dt);
+    d.life -= dt;
+    if (d.mesh.position.y <= 0.05) {
+      if (CONFIG.BLOOD_SPLATS) addSplat(d.mesh.position.x, d.mesh.position.z, d.size);
+      d.life = 0;
+    }
+    d.mesh.scale.setScalar(d.size * clamp(d.life / 0.3, 0, 1));
+    if (d.life <= 0) scene.remove(d.mesh);
+  }
+  drops = drops.filter((d) => d.life > 0);
+
+  // 土ぼこりは広がって消える
+  for (const p of puffs) {
+    p.life -= dt;
+    const k = 1 - p.life / 0.5;
+    p.mesh.scale.setScalar((1 + k * 3) * p.mesh.userData.size);
+    p.mesh.material.opacity = (1 - k) * 0.7;
+    if (p.life <= 0) { scene.remove(p.mesh); p.mesh.material.dispose(); }
+  }
+  puffs = puffs.filter((p) => p.life > 0);
+
+  for (const t of floatTexts) t.life -= realDt;
+  floatTexts = floatTexts.filter((t) => t.life > 0);
+
+  // 終わりの判定
+  if (endTimer >= 0) {
+    endTimer -= realDt;
+    if (endTimer <= 0) { endGame(); return; }
+  }
+  if (timeLeft <= 0) {
+    timeLeft = 0;
+    endGame();
+    return;
+  }
+  updateUI(false);
+}
+
+// 文字やボタンの表示を更新する（変わったときだけ書きかえる）
+let lastShown = {};
+function updateUI(force) {
+  const t = Math.ceil(timeLeft);
+  if (force || lastShown.t !== t) {
+    ui.timeText.textContent = '残り ' + t + '秒';
+    ui.timeText.classList.toggle('warn', t <= 10);
+  }
+  if (force || lastShown.ammo !== ammo) {
+    ui.ammoText.textContent = '弾 ' + ammo;
+    ui.ammoText.classList.toggle('warn', ammo <= 5);
+  }
+  if (force || lastShown.score !== score) ui.scoreText.textContent = '点 ' + score;
+  const reloading = reloadTimer > 0 && ammo > 0;
+  if (force || lastShown.reloading !== reloading) {
+    ui.reloadText.classList.toggle('hidden', !reloading);
+    ui.fireBtn.classList.toggle('reloading', reloading);
+  }
+  if (force || lastShown.scope !== scopeWant) {
+    ui.scopeBtn.classList.toggle('on', scopeWant);
+    ui.scopeLabel.textContent = scopeWant ? 'もどす' : 'スコープ';
+  }
+  lastShown = { t, ammo, score, reloading, scope: scopeWant };
+}
+
+// =====================================================
+//  描く（3Dの街 → 上に照準やスコープ）
+// =====================================================
+function render() {
+  // 反動：撃った瞬間に上へはね、なめらかに戻る（スコープ中は拡大ぶん小さく）
+  updateZoom();
+  const kick = CONFIG.RECOIL * DEG * (camera.fov / CONFIG.FOV);
+  const sy = kick * recoil * recoil;
+  let sx = recoil > 0.6 ? rand(-0.2, 0.2) * kick : 0;
+  // 命中したときは、画面が小きざみにゆれる
+  const shake = (camera.fov * DEG) * 0.01 * hitShake;
+  sx += rand(-shake, shake);
+  applyCamera(sx, sy + rand(-shake, shake));
+  updateRifle();
+  renderer.render(scene, camera);
+
+  // 2Dの重ね描き
+  octx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  octx.clearRect(0, 0, W, H);
+  if (gameState !== 'playing') return;
+  if (scopeOn) {
+    drawScope(Math.min(W, H) * CONFIG.SCOPE_RADIUS_RATE);
+  } else if (scopeAnim < 0.3) {
+    drawCrosshair();
+  }
+  drawFloatTexts();
+  drawHitEffects();
+  if (flashTimer > 0) {
+    octx.fillStyle = 'rgba(255, 250, 220,' + (flashTimer / 0.08) * 0.18 + ')';
+    octx.fillRect(0, 0, W, H);
+  }
+}
+
+// ライフルの位置を決める（腰だめ⇔のぞく、反動、呼吸のゆれ）
+function updateRifle() {
+  rifle.visible = (gameState === 'playing') && !scopeOn;
+  if (!rifle.visible) return;
+  const k = scopeAnim * scopeAnim * (3 - 2 * scopeAnim); // なめらかに動かす
+  rifle.position.lerpVectors(RIFLE_HIP.pos, RIFLE_ADS.pos, k);
+  const t = performance.now() / 1000;
+  // 呼吸でゆっくりゆれる（腰だめのときだけ）
+  rifle.position.x += Math.sin(t * 1.3) * 0.004 * (1 - k);
+  rifle.position.y += Math.sin(t * 2.1) * 0.004 * (1 - k);
+  // 反動：後ろに下がって、銃口が上がる
+  rifle.position.z += 0.09 * recoil;
+  rifle.rotation.set(
+    RIFLE_HIP.rot.x * (1 - k) + 0.18 * recoil,
+    RIFLE_HIP.rot.y * (1 - k),
+    RIFLE_HIP.rot.z * (1 - k)
+  );
+  rifleFlash.visible = muzzleTimer > 0;
+  rifleFlash.rotation.z = Math.random() * Math.PI;
+}
+
+// ふつうの照準（点線の丸は、スコープなしで弾がずれる範囲）
+function drawCrosshair() {
+  const cx = W / 2, cy = H / 2;
+  const spread = CONFIG.NO_SCOPE_SPREAD_PX;
+  const lines = () => {
+    octx.beginPath();
+    octx.arc(cx, cy, spread, 0, Math.PI * 2);
+    octx.moveTo(cx - spread - 10, cy); octx.lineTo(cx - 6, cy);
+    octx.moveTo(cx + 6, cy); octx.lineTo(cx + spread + 10, cy);
+    octx.moveTo(cx, cy - spread - 10); octx.lineTo(cx, cy - 6);
+    octx.moveTo(cx, cy + 6); octx.lineTo(cx, cy + spread + 10);
+    octx.stroke();
+  };
+  octx.setLineDash([4, 3]);
+  octx.lineWidth = 3;
+  octx.strokeStyle = 'rgba(0,0,0,0.45)'; // 黒いふちで、どんな背景でも見えるように
+  lines();
+  octx.lineWidth = 1.5;
+  octx.strokeStyle = '#fff';
+  lines();
+  octx.setLineDash([]);
+  octx.fillStyle = '#ff4d4d';
+  octx.beginPath();
+  octx.arc(cx, cy, 2, 0, Math.PI * 2);
+  octx.fill();
+}
+
+// スコープの見た目（まわりは黒。レンズの反射と十字線）
+function drawScope(r) {
+  const cx = W / 2, cy = H / 2;
+  // 丸窓の外を黒くぬる（四角と丸を重ねて、丸の中だけぬらない）
+  octx.fillStyle = '#000';
+  octx.beginPath();
+  octx.rect(0, 0, W, H);
+  octx.arc(cx, cy, r, 0, Math.PI * 2);
+  octx.fill('evenodd');
+  // 丸窓の中：ふちを暗く、わずかに青く、左上にレンズの反射
+  octx.beginPath();
+  octx.arc(cx, cy, r, 0, Math.PI * 2);
+  const vignette = octx.createRadialGradient(cx, cy, r * 0.72, cx, cy, r);
+  vignette.addColorStop(0, 'rgba(0,0,0,0)');
+  vignette.addColorStop(1, 'rgba(0,0,0,0.6)');
+  octx.fillStyle = vignette;
+  octx.fill();
+  octx.fillStyle = 'rgba(80,140,200,0.06)';
+  octx.fill();
+  const glint = octx.createRadialGradient(cx - r * 0.45, cy - r * 0.5, 0, cx - r * 0.45, cy - r * 0.5, r * 0.55);
+  glint.addColorStop(0, 'rgba(255,255,255,0.16)');
+  glint.addColorStop(1, 'rgba(255,255,255,0)');
+  octx.fillStyle = glint;
+  octx.fill();
+  // ふちの色にじみ
+  octx.lineWidth = 3;
+  octx.strokeStyle = 'rgba(120,180,255,0.25)';
+  octx.beginPath(); octx.arc(cx, cy, r - 6, 0, Math.PI * 2); octx.stroke();
+  octx.strokeStyle = 'rgba(255,140,90,0.18)';
+  octx.beginPath(); octx.arc(cx, cy, r - 9, 0, Math.PI * 2); octx.stroke();
+  // ふち（金属の筒）
+  octx.strokeStyle = '#111';
+  octx.lineWidth = 10;
+  octx.beginPath(); octx.arc(cx, cy, r + 2, 0, Math.PI * 2); octx.stroke();
+  // 十字線
+  octx.strokeStyle = 'rgba(20,20,20,0.85)';
+  octx.lineWidth = 1.5;
+  octx.beginPath();
+  octx.moveTo(cx - r, cy); octx.lineTo(cx - 8, cy);
+  octx.moveTo(cx + 8, cy); octx.lineTo(cx + r, cy);
+  octx.moveTo(cx, cy - r); octx.lineTo(cx, cy - 8);
+  octx.moveTo(cx, cy + 8); octx.lineTo(cx, cy + r);
+  octx.stroke();
+  // 目もり
+  octx.lineWidth = 2;
+  octx.beginPath();
+  for (let i = 1; i <= 3; i++) {
+    const d = r * 0.25 * i;
+    octx.moveTo(cx + d, cy - 5); octx.lineTo(cx + d, cy + 5);
+    octx.moveTo(cx - d, cy - 5); octx.lineTo(cx - d, cy + 5);
+    octx.moveTo(cx - 5, cy + d); octx.lineTo(cx + 5, cy + d);
+    octx.moveTo(cx - 5, cy - d); octx.lineTo(cx + 5, cy - d);
+  }
+  octx.stroke();
+  // まん中の赤い点
+  octx.fillStyle = '#ff3b3b';
+  octx.beginPath();
+  octx.arc(cx, cy, 2.5, 0, Math.PI * 2);
+  octx.fill();
+}
+
+// 「+100」などの文字（3Dの位置を画面の位置に直して描く）。出た瞬間は大きく、ポンとはずむ
+function drawFloatTexts() {
+  octx.textAlign = 'center';
+  octx.textBaseline = 'middle';
+  for (const t of floatTexts) {
+    const v = t.pos.clone().project(camera);
+    if (v.z > 1) continue; // カメラの後ろ
+    const age = 1.2 - t.life;
+    const pop = age < 0.15 ? 1.8 - age / 0.15 * 0.8 : 1; // 1.8倍 → 1倍
+    const size = (t.big ? 34 : 28) * pop;
+    const x = (v.x + 1) / 2 * W;
+    const y = (1 - v.y) / 2 * H - 26 - age * 30;
+    octx.font = 'bold ' + size + 'px system-ui, sans-serif';
+    octx.globalAlpha = clamp(t.life * 1.5, 0, 1);
+    octx.lineWidth = 5;
+    octx.strokeStyle = 'rgba(0,0,0,0.65)';
+    octx.strokeText(t.text, x, y);
+    octx.fillStyle = t.big ? '#ff9d2e' : '#ffd24a';
+    octx.fillText(t.text, x, y);
+  }
+  octx.globalAlpha = 1;
+  octx.textBaseline = 'alphabetic';
+}
+
+// 命中の演出（照準まわりの「×」、画面のふちの金色の光、連続ヒットの文字）
+function drawHitEffects() {
+  const cx = W / 2, cy = H / 2;
+  if (hitMarkerTimer > 0) {
+    const k = hitMarkerTimer / 0.4;          // 1 → 0
+    const inner = 14 + (1 - k) * 8, outer = 34 + (1 - k) * 10;
+    octx.globalAlpha = k;
+    for (const [w, color] of [[6, 'rgba(0,0,0,0.5)'], [3, '#ffffff']]) {
+      octx.lineWidth = w;
+      octx.strokeStyle = color;
+      octx.beginPath();
+      for (const [dx, dy] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) {
+        octx.moveTo(cx + dx * inner * 0.7, cy + dy * inner * 0.7);
+        octx.lineTo(cx + dx * outer * 0.7, cy + dy * outer * 0.7);
+      }
+      octx.stroke();
+    }
+    octx.globalAlpha = 1;
+  }
+  if (hitFlashTimer > 0) {
+    const a = hitFlashTimer / 0.35 * 0.6;
+    const g = octx.createRadialGradient(cx, cy, Math.min(W, H) * 0.35, cx, cy, Math.max(W, H) * 0.7);
+    g.addColorStop(0, 'rgba(255,210,80,0)');
+    g.addColorStop(1, 'rgba(255,200,60,' + a + ')');
+    octx.fillStyle = g;
+    octx.fillRect(0, 0, W, H);
+  }
+  if (zoneText) {
+    // 「ヘッドショット！」などを照準の下に出す
+    const age = 1.1 - zoneText.life;
+    const pop = age < 0.12 ? 1.6 - age / 0.12 * 0.6 : 1;
+    octx.font = 'bold ' + ((zoneText.head ? 24 : 18) * pop) + 'px system-ui, sans-serif';
+    octx.textAlign = 'center';
+    octx.globalAlpha = clamp(zoneText.life * 2, 0, 1);
+    octx.lineWidth = 5;
+    octx.strokeStyle = 'rgba(0,0,0,0.6)';
+    const y = cy + Math.min(W, H) * 0.2;
+    octx.strokeText(zoneText.text, cx, y);
+    octx.fillStyle = zoneText.head ? '#ff5a4f' : '#ffffff';
+    octx.fillText(zoneText.text, cx, y);
+    octx.globalAlpha = 1;
+  }
+  if (comboText) {
+    const age = 1.3 - comboText.life;
+    const pop = age < 0.15 ? 1.5 - age / 0.15 * 0.5 : 1;
+    octx.font = 'bold ' + (26 * pop) + 'px system-ui, sans-serif';
+    octx.textAlign = 'center';
+    octx.globalAlpha = clamp(comboText.life * 2, 0, 1);
+    octx.lineWidth = 5;
+    octx.strokeStyle = 'rgba(0,0,0,0.6)';
+    const y = cy - Math.min(W, H) * 0.3;
+    octx.strokeText(comboText.text, cx, y);
+    octx.fillStyle = '#ff7a59';
+    octx.fillText(comboText.text, cx, y);
+    octx.globalAlpha = 1;
+  }
+}
+
+// =====================================================
+//  画面の大きさ・向き
+// =====================================================
+function resize() {
+  W = window.innerWidth;
+  H = window.innerHeight;
+  dpr = quality === 2 ? Math.min(window.devicePixelRatio || 1, 2) : 1; // 2倍までにして重くなりすぎないようにする
+  renderer.setPixelRatio(dpr);
+  renderer.setSize(W, H, false);
+  overlay.width = Math.round(W * dpr);
+  overlay.height = Math.round(H * dpr);
+  camera.aspect = W / H;
+  camera.updateProjectionMatrix();
+  checkOrientation();
+}
+
+function isPortrait() {
+  return H > W;
+}
+
+// 縦向きなら「横にしてね」を出して、ゲーム中なら一時停止する
+function checkOrientation() {
+  if (isPortrait()) {
+    ui.rotateOverlay.classList.remove('hidden');
+    if (gameState === 'playing') pauseGame();
+  } else {
+    ui.rotateOverlay.classList.add('hidden');
+  }
+}
+
+// =====================================================
+//  さわったときの処理（ドラッグで見る向きを変える。2本指OK）
+// =====================================================
+const activePointers = new Map(); // 画面にふれている指ごとの、前の位置
+
+canvas3d.addEventListener('pointerdown', (e) => {
+  if (gameState !== 'playing' || paused) return;
+  e.preventDefault();
+  try { canvas3d.setPointerCapture(e.pointerId); } catch (err) { /* できなくても続ける */ }
+  activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+});
+
+canvas3d.addEventListener('pointermove', (e) => {
+  const prev = activePointers.get(e.pointerId);
+  if (!prev) return;
+  e.preventDefault();
+  const dx = e.clientX - prev.x;
+  const dy = e.clientY - prev.y;
+  prev.x = e.clientX;
+  prev.y = e.clientY;
+  // 指を1px動かすと、景色も約1px動くように角度に直す（スコープ中は拡大ぶんゆっくり）
+  const radPerPx = (camera.fov * DEG) / H;
+  const k = radPerPx * (scopeOn ? CONFIG.SCOPE_DRAG_SPEED : 1);
+  yaw += dx * k;                                     // 指を右へ→街も右へ動く
+  if (CONFIG.YAW_LIMIT >= 180) {
+    yaw = Math.atan2(Math.sin(yaw), Math.cos(yaw));    // 一周したら角度を -180〜180° にもどす
+  } else {
+    yaw = clamp(yaw, -CONFIG.YAW_LIMIT * DEG, CONFIG.YAW_LIMIT * DEG);
+  }
+  pitch = clamp(pitch + dy * k, CONFIG.PITCH_MIN * DEG, CONFIG.PITCH_MAX * DEG);
+});
+
+const releasePointer = (e) => activePointers.delete(e.pointerId);
+canvas3d.addEventListener('pointerup', releasePointer);
+canvas3d.addEventListener('pointercancel', releasePointer);
+canvas3d.addEventListener('lostpointercapture', releasePointer);
+
+// ボタンは「押した瞬間」に反応させる（指を離すのを待たない）
+ui.scopeBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); toggleScope(); });
+ui.fireBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); fire(); });
+
+// スタート・もう一回・つづけるを押したときに、音の準備もする（スマホのルールのため）
+el('startBtn').addEventListener('click', () => { initAudio(); startGame(); });
+el('retryBtn').addEventListener('click', () => { initAudio(); startGame(); });
+el('resumeBtn').addEventListener('click', () => { initAudio(); resumeGame(); });
+el('soundBtn').addEventListener('click', () => {
+  muted = !muted;
+  saveMuted();
+  initAudio();
+  updateSoundButton();
+});
+el('toTitleBtn').addEventListener('click', () => {
+  gameState = 'title';
+  for (const p of pigeons) removePigeon(p);
+  pigeons = [];
+  ui.resultOverlay.classList.add('hidden');
+  ui.titleOverlay.classList.remove('hidden');
+});
+
+// ページが勝手にスクロール・拡大しないようにする（パネルの中だけはスクロール可）
+document.addEventListener('touchmove', (e) => {
+  if (!e.target.closest('.panel')) e.preventDefault();
+}, { passive: false });
+document.addEventListener('gesturestart', (e) => e.preventDefault());
+document.addEventListener('contextmenu', (e) => e.preventDefault());
+
+// 電話やアプリ切り替えで画面を離れたら、自動で一時停止
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) pauseGame();
+});
+window.addEventListener('pagehide', pauseGame);
+window.addEventListener('resize', resize);
+window.addEventListener('orientationchange', () => setTimeout(resize, 200));
+
+// =====================================================
+//  動かしはじめる
+// =====================================================
+// 重いときは自動で画質を下げる（1段目：画面のきめを粗く、2段目：影を消す）
+let quality = 2, perfTime = 0, perfFrames = 0;
+function checkPerformance(rawDt) {
+  if (!CONFIG.AUTO_QUALITY || quality === 0 || gameState !== 'playing' || paused) return;
+  perfTime += rawDt;
+  perfFrames++;
+  if (perfTime < 2) return;          // 2秒ごとに調べる
+  const fps = perfFrames / perfTime;
+  perfTime = 0; perfFrames = 0;
+  if (fps >= CONFIG.TARGET_FPS) return;
+  quality--;
+  if (quality === 1) resize();            // 画面のきめを粗くする（dpr を1にする）
+  if (quality === 0) sun.castShadow = false; // 影を消す
+}
+
+let lastTime = performance.now();
+function loop(now) {
+  const rawDt = (now - lastTime) / 1000;
+  const dt = Math.min(rawDt, 0.05); // 間があいても一気に進みすぎないように
+  lastTime = now;
+  if (rawDt < 0.5) checkPerformance(rawDt);
+  update(dt);
+  render();
+  requestAnimationFrame(loop);
+}
+
+el('howtoTime').textContent = CONFIG.TIME_LIMIT;
+el('howtoAmmo').textContent = CONFIG.MAX_AMMO;
+ui.titleHigh.textContent = highScore;
+updateSoundButton();
+buildCity();
+resize();
+requestAnimationFrame(loop);
+
+// 動作確認用に中身をのぞけるようにする（遊ぶのには関係なし）
+window.__game = {
+  get pigeons() { return pigeons; },
+  get state() { return { score, hits, shots, ammo, reloadTimer, gameState, yaw, pitch }; },
+  aimAt(v) {
+    const d = v.clone().sub(CAM_POS);
+    yaw = Math.atan2(-d.x, -d.z);
+    pitch = Math.atan2(d.y, Math.hypot(d.x, d.z));
+  },
+  hitCenter, perches,
+  occluded(p) { // カメラから鳩が建物などで隠れているか
+    const c = hitCenter(p), dir = c.clone().sub(CAM_POS);
+    const rc = new THREE.Raycaster(CAM_POS.clone(), dir.clone().normalize());
+    const h = rc.intersectObjects(collidables, false)[0];
+    return !!h && h.distance < dir.length() - 0.5;
+  },
+  get fx() { return { quality, headshots, drops: drops.length, feathers: feathers.length, puffs: puffs.length, hitMarkerTimer, slowTimer, hitFlashTimer }; },
+  setTime(t) { timeLeft = t; },
+  pixelSize(p) { // 鳩が画面で何pxに見えるか
+    const d = hitCenter(p).distanceTo(CAM_POS);
+    return CONFIG.PIGEON_LEN / d * (H / 2) / Math.tan(camera.fov * DEG / 2);
+  },
+};
+
+} // startApp のおわり
+</script>
+</body>
+</html>
