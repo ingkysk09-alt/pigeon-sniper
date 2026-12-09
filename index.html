@@ -6,7 +6,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#1f2a44">
-<title>鳩スナイパー（仮）</title>
+<title>ポッポスナイパー：復讐</title>
 <style>
   /* ===== 色や大きさの共通ルール ===== */
   :root {
@@ -220,6 +220,274 @@
   }
   #pauseOverlay { z-index: 50; }
   #errorOverlay { z-index: 200; background: #1f2a44; }
+
+  /* ===== v2で追加：銃ボタン・お題・ステージ選択・銃の選択 ===== */
+  /* 左上の小さな「銃」ボタン（音ボタンと同じ大きさ） */
+  #gunBtn {
+    position: fixed;
+    top: calc(env(safe-area-inset-top) + 6px);
+    left: calc(env(safe-area-inset-left) + 12px);
+    min-width: 52px;
+    height: 44px;
+    padding: 0 10px;
+    border-radius: 999px;
+    border: 2px solid rgba(255, 255, 255, 0.7);
+    background: rgba(18, 22, 30, 0.55);
+    color: #fff;
+    font-size: 14px;
+    font-weight: bold;
+    font-family: inherit;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    touch-action: manipulation;
+  }
+  #hud { left: calc(env(safe-area-inset-left) + 74px); right: calc(env(safe-area-inset-right) + 64px); flex-wrap: wrap; }
+  #hud .hud-item { font-size: 15px; padding: 5px 12px; }
+  .hud-item.goal { background: rgba(59, 125, 216, 0.85); }
+  .hud-item.goal.done { background: rgba(46, 160, 90, 0.9); }
+
+  /* お題と星の条件（HUDの下に小さく） */
+  #missionHint {
+    position: fixed;
+    top: calc(env(safe-area-inset-top) + 50px);
+    left: 50%;
+    transform: translateX(-50%);
+    background: rgba(0, 0, 0, 0.45);
+    color: #fff;
+    font-size: 13px;
+    padding: 3px 12px;
+    border-radius: 999px;
+    white-space: nowrap;
+    pointer-events: none;
+  }
+
+  /* 画面のまん中に少しだけ出す大きな文字（お題の説明・クリア！など） */
+  #banner {
+    position: fixed;
+    left: 50%;
+    top: calc(env(safe-area-inset-top) + 82px);   /* 照準（まん中）にかからない高さ */
+    transform: translateX(-50%);
+    max-width: 90%;
+    background: rgba(15, 20, 35, 0.78);
+    color: #fff;
+    text-align: center;
+    padding: 12px 26px;
+    border-radius: 16px;
+    pointer-events: none;
+    z-index: 20;
+  }
+  #banner { padding: 8px 20px; }
+  #banner strong { display: block; font-size: 21px; color: #ffd24a; }
+  #banner span { display: block; font-size: 14px; margin-top: 2px; }
+
+  /* ショットガンのときのスコープボタン（灰色で押せない） */
+  #scopeBtn.disabled { opacity: 0.35; border-color: rgba(200, 200, 200, 0.6); background: rgba(80, 80, 80, 0.5); }
+
+  /* タイトルのモード選択 */
+  .mode-row { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; margin-top: 6px; }
+  .mode-btn {
+    flex: 1 1 180px;
+    max-width: 240px;
+    min-height: 72px;
+    border: none;
+    border-radius: 16px;
+    background: var(--main);
+    color: #fff;
+    font-family: inherit;
+    font-size: 20px;
+    font-weight: bold;
+    padding: 8px 12px;
+    touch-action: manipulation;
+  }
+  .mode-btn small { display: block; font-size: 12px; font-weight: normal; opacity: 0.9; margin-top: 2px; }
+  .mode-btn.attack { background: #e0673a; }
+  .mode-btn:active { transform: scale(0.97); }
+  .text-btn {
+    background: none;
+    border: none;
+    color: var(--main);
+    font-family: inherit;
+    font-size: 15px;
+    font-weight: bold;
+    min-height: 44px;
+    padding: 0 12px;
+    touch-action: manipulation;
+  }
+
+  /* ステージ選択（横に5つ並べる） */
+  .stage-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin: 10px 0 4px; }
+  .stage-card {
+    min-height: 104px;
+    border: 2px solid #d6dbe4;
+    border-radius: 14px;
+    background: #fff;
+    font-family: inherit;
+    color: var(--text);
+    padding: 6px 4px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    touch-action: manipulation;
+  }
+  .stage-card .num { font-size: 22px; font-weight: bold; color: var(--main); }
+  .stage-card .name { font-size: 12px; font-weight: bold; }
+  .stage-card .stars { font-size: 15px; color: #e8a400; letter-spacing: 1px; }
+  .stage-card .best { font-size: 11px; color: var(--sub); }
+  .stage-card.locked { background: #eef0f4; color: #8a909c; border-style: dashed; }
+  .stage-card.locked .num { color: #8a909c; }
+  .stage-card:not(.locked):active { transform: scale(0.97); }
+  .panel.wide { max-width: 680px; }
+
+  /* 結果の星 */
+  .result-stars { font-size: 40px; letter-spacing: 6px; color: #e8a400; line-height: 1.2; }
+  .result-stars .off { color: #d5d9e0; }
+  .star-notes { font-size: 13px; color: var(--sub); margin: 2px 0 4px; list-style: none; }
+  .big-btn.huge { min-height: 60px; min-width: 220px; font-size: 22px; }
+  .big-btn.small { min-height: 44px; min-width: 120px; font-size: 15px; }
+
+  /* 銃の選択（ゲーム中） */
+  #gunOverlay { z-index: 40; }
+  .gun-row { display: flex; gap: 10px; justify-content: center; margin: 10px 0 4px; }
+  .gun-card {
+    flex: 1 1 0;
+    min-height: 120px;
+    border: 3px solid #d6dbe4;
+    border-radius: 16px;
+    background: #fff;
+    font-family: inherit;
+    color: var(--text);
+    padding: 8px 6px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    position: relative;
+    touch-action: manipulation;
+  }
+  .gun-card .g-name { font-size: 17px; font-weight: bold; }
+  .gun-card .g-desc { font-size: 12px; color: var(--sub); line-height: 1.4; }
+  .gun-card .g-ammo { font-size: 15px; font-weight: bold; color: var(--main); }
+  .gun-card.current { border-color: var(--accent); background: #fff6ee; }
+  .gun-card.empty { opacity: 0.5; }
+  .gun-card.empty .g-ammo { color: #c23a3f; }
+  .gun-card .g-badge {
+    position: absolute;
+    top: -10px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: #2ea05a;
+    color: #fff;
+    font-size: 11px;
+    font-weight: bold;
+    padding: 2px 8px;
+    border-radius: 999px;
+    white-space: nowrap;
+  }
+
+  /* ===== トップページ（タイトル画面）===== */
+  #titleOverlay {
+    background:
+      radial-gradient(ellipse at 30% 50%, rgba(10, 18, 32, 0.35) 0%, rgba(10, 18, 32, 0.8) 70%),
+      linear-gradient(90deg, rgba(8, 14, 26, 0.75) 0%, rgba(8, 14, 26, 0.25) 60%, rgba(8, 14, 26, 0.7) 100%);
+    color: #fff;
+  }
+  .title-screen {
+    width: 100%;
+    max-width: 860px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 24px;
+    max-height: 100%;
+    overflow-y: auto;
+    touch-action: pan-y;
+  }
+  .title-hero { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; flex: 1 1 auto; min-width: 0; }
+  .title-logo {
+    width: clamp(96px, 30vh, 170px);
+    height: auto;
+    filter: drop-shadow(0 8px 24px rgba(0, 0, 0, 0.5));
+    animation: logoIn 0.7s ease-out both, logoFloat 4s ease-in-out 0.7s infinite;
+  }
+  @keyframes logoIn { from { transform: scale(0.6) rotate(-25deg); opacity: 0; } to { transform: none; opacity: 1; } }
+  @keyframes logoFloat { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-6px); } }
+  .title-kicker { font-size: 13px; letter-spacing: 0.35em; color: #ffb066; font-weight: bold; }
+  .title-name {
+    font-size: clamp(28px, 9.5vh, 52px);
+    font-weight: 900;
+    line-height: 1.05;
+    letter-spacing: 0.04em;
+    background: linear-gradient(180deg, #ffffff 0%, #ffe3b8 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    filter: drop-shadow(0 3px 0 rgba(0, 0, 0, 0.45));
+  }
+  /* 読み上げのときだけ使う文字（画面には出さない） */
+  .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  /* 「復讐」は赤く、ひとまわり大きく（2行目に出す） */
+  .title-sub {
+    display: block;
+    font-size: 1.15em;
+    background: linear-gradient(180deg, #ff6b5e 0%, #c3121f 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+  .title-tag { font-size: 15px; color: #d7e3f2; margin-top: 2px; }
+  .title-menu { display: flex; flex-direction: column; gap: 12px; width: min(340px, 46%); flex: 0 0 auto; }
+  .title-menu .mode-btn {
+    flex: none;
+    max-width: none;
+    width: 100%;
+    min-height: 76px;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    text-align: left;
+    padding: 10px 18px;
+    border-radius: 18px;
+    background: linear-gradient(135deg, #4a8fe8 0%, #2a5fb8 100%);
+    box-shadow: 0 6px 0 #1d4588, 0 10px 24px rgba(0, 0, 0, 0.35);
+  }
+  .title-menu .mode-btn.attack {
+    background: linear-gradient(135deg, #ff8a3d 0%, #d8542a 100%);
+    box-shadow: 0 6px 0 #9e3a1c, 0 10px 24px rgba(0, 0, 0, 0.35);
+  }
+  .title-menu .mode-btn:active { transform: translateY(4px); box-shadow: 0 2px 0 rgba(0, 0, 0, 0.3); }
+  .mode-icon { font-size: 30px; line-height: 1; }
+  .mode-label { display: flex; flex-direction: column; font-size: 22px; }
+  .mode-label small { font-size: 13px; font-weight: normal; opacity: 0.95; margin-top: 2px; }
+  .mode-label strong { font-weight: bold; }
+  .title-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .title-tips { font-size: 12px; color: #c4d0e0; }
+  .sound-pill {
+    min-height: 44px;
+    padding: 0 14px;
+    border-radius: 999px;
+    border: 2px solid rgba(255, 255, 255, 0.6);
+    background: rgba(255, 255, 255, 0.1);
+    color: #fff;
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: bold;
+    white-space: nowrap;
+    touch-action: manipulation;
+  }
+  /* 画面がせまいとき（小さいスマホの横向き）は、少しつめる */
+  @media (max-width: 700px) {
+    .title-screen { gap: 14px; }
+    .title-tag { font-size: 13px; }
+    .title-menu .mode-btn { min-height: 66px; }
+    .mode-label { font-size: 19px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .title-logo { animation: none; }
+  }
 </style>
 </head>
 <body>
@@ -231,9 +499,19 @@
 <!-- ゲーム中の表示 -->
 <div id="hud" class="game-ui">
   <div class="hud-item" id="timeText">残り 120秒</div>
-  <div class="hud-item" id="ammoText">弾 30</div>
+  <div class="hud-item" id="ammoText">スナイパー 弾 10</div>
   <div class="hud-item" id="scoreText">点 0</div>
+  <div class="hud-item goal hidden" id="goalText">鳩 0/5</div>
 </div>
+<div id="missionHint" class="hidden">お題：鳩を5羽</div>
+<div id="banner" class="hidden"><strong id="bannerTitle"></strong><span id="bannerSub"></span></div>
+<!-- 左上の「銃」ボタン：押すとゲームが止まって銃を選べる -->
+<button id="gunBtn" class="game-ui" type="button" aria-label="銃を持ち替える">
+  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <path d="M2 9h17l3-2v4h-6l-2 3h-3l-1 5H6l1-5H2z"/>
+  </svg>
+  <span>銃</span>
+</button>
 <div id="reloadText" class="hidden">装てん中…</div>
 <button id="scopeBtn" class="round-btn game-ui" type="button" aria-label="スコープ">
   <!-- スコープのアイコン：丸と十字 -->
@@ -256,23 +534,76 @@
 
 <!-- タイトル画面 -->
 <div id="titleOverlay" class="overlay">
-  <div class="panel">
-    <h1>🕊️ 鳩スナイパー（仮）</h1>
-    <ul class="howto">
-      <li>画面をドラッグして街を見わたし、鳩をさがそう</li>
-      <li>左の 🔭 でスコープ（4倍に拡大）。もう一度押すと戻る</li>
-      <li>右の「撃つ」で発射。スコープなしだと少しずれる</li>
-      <li>止まる鳩 100点・歩く鳩 150点・飛ぶ鳩 300点。頭なら2倍、羽やしっぽは少なめ</li>
-      <li>制限時間 <span id="howtoTime">120</span>秒・弾 <span id="howtoAmmo">30</span>発</li>
-    </ul>
-    <p class="score-line">ハイスコア <strong id="titleHigh">0</strong></p>
-    <div class="btn-row">
-      <button id="startBtn" class="big-btn" type="button">スタート</button>
+  <div class="title-screen">
+    <!-- 左：ロゴ（スコープの丸の中に鳩のシルエット）とタイトル -->
+    <div class="title-hero">
+      <svg class="title-logo" viewBox="0 0 200 200" aria-hidden="true">
+        <defs>
+          <radialGradient id="lensGrad" cx="40%" cy="35%" r="70%">
+            <stop offset="0" stop-color="#bfe6ff"/>
+            <stop offset="0.55" stop-color="#5fa8dc"/>
+            <stop offset="1" stop-color="#1d3a55"/>
+          </radialGradient>
+        </defs>
+        <circle cx="100" cy="100" r="92" fill="#11151c"/>
+        <circle cx="100" cy="100" r="80" fill="url(#lensGrad)"/>
+        <!-- 遠くのビルのシルエット -->
+        <path d="M24 140 h18 v-30 h14 v30 h10 v-46 h20 v46 h12 v-22 h16 v22 h14 v-38 h18 v38 h14 v20 a80 80 0 0 1 -152 0z" fill="#2b4a66" opacity="0.75"/>
+        <!-- 鳩のシルエット（体・頭・くちばし・しっぽ・つばさ） -->
+        <g fill="#f4f1ea">
+          <ellipse cx="100" cy="98" rx="30" ry="17"/>
+          <circle cx="128" cy="82" r="10"/>
+          <path d="M136 80 l10 3 l-10 3z" fill="#ff9a3c"/>
+          <path d="M72 96 l-24 -8 l4 14z"/>
+          <path d="M92 92 q-6 -34 26 -44 q-6 24 -14 44z" fill="#d9dde6"/>
+        </g>
+        <circle cx="131" cy="80" r="2" fill="#11151c"/>
+        <!-- 十字線と目もり -->
+        <g stroke="#ff3b30" stroke-width="2.5" stroke-linecap="round">
+          <line x1="100" y1="20" x2="100" y2="80"/><line x1="100" y1="120" x2="100" y2="180"/>
+          <line x1="20" y1="100" x2="80" y2="100"/><line x1="120" y1="100" x2="180" y2="100"/>
+        </g>
+        <circle cx="100" cy="100" r="4" fill="#ff3b30"/>
+        <circle cx="100" cy="100" r="80" fill="none" stroke="#000" stroke-opacity="0.35" stroke-width="10"/>
+        <ellipse cx="72" cy="62" rx="24" ry="14" fill="#fff" opacity="0.18" transform="rotate(-30 72 62)"/>
+      </svg>
+      <div class="title-text">
+        <p class="title-kicker">POPPO SNIPER : REVENGE</p>
+        <h1 class="title-name">ポッポスナイパー<span class="sr-only">：</span><span class="title-sub">復讐</span></h1>
+        <p class="title-tag">見はり台から、街の鳩をねらい撃て</p>
+      </div>
+    </div>
+    <!-- 右：モードを選ぶ大きなボタン -->
+    <div class="title-menu">
+      <button id="missionBtn" class="mode-btn" type="button">
+        <span class="mode-icon" aria-hidden="true">🎯</span>
+        <span class="mode-label">ミッション<small id="titleStars">5つのお題に挑戦</small></span>
+      </button>
+      <button id="attackBtn" class="mode-btn attack" type="button">
+        <span class="mode-icon" aria-hidden="true">⏱️</span>
+        <span class="mode-label">スコアアタック<small><span id="howtoTime">120</span>秒・ハイスコア <strong id="titleHigh">0</strong></small></span>
+      </button>
+      <div class="title-foot">
+        <span class="title-tips">ドラッグでねらう・左上「銃」で持ち替え</span>
+        <button id="titleSoundBtn" class="sound-pill" type="button">音：オン</button>
+      </div>
     </div>
   </div>
 </div>
 
-<!-- 結果画面 -->
+<!-- ステージ選択 -->
+<div id="stageOverlay" class="overlay hidden">
+  <div class="panel wide">
+    <h2>ミッション</h2>
+    <div class="stage-grid" id="stageGrid"></div>
+    <p class="note">ステージをクリアすると、次のステージが開きます</p>
+    <div class="btn-row">
+      <button id="stageBackBtn" class="big-btn secondary small" type="button">もどる</button>
+    </div>
+  </div>
+</div>
+
+<!-- 結果画面（スコアアタック） -->
 <div id="resultOverlay" class="overlay hidden">
   <div class="panel">
     <h2>結果</h2>
@@ -284,6 +615,39 @@
     <div class="btn-row">
       <button id="retryBtn" class="big-btn" type="button">もう一回</button>
       <button id="toTitleBtn" class="big-btn secondary" type="button">タイトルへ</button>
+    </div>
+  </div>
+</div>
+
+<!-- 結果画面（ミッション） -->
+<div id="missionResultOverlay" class="overlay hidden">
+  <div class="panel">
+    <h2 id="mrTitle">クリア！</h2>
+    <p class="score-line" id="mrStage">ステージ1 練習</p>
+    <!-- クリアしたとき -->
+    <div id="mrClear">
+      <div class="result-stars" id="mrStars" aria-label="星3つ中2つ">★★☆</div>
+      <ul class="star-notes" id="mrStarNotes"></ul>
+    </div>
+    <!-- 失敗したとき -->
+    <div id="mrFail" class="hidden">
+      <p class="result-sub" id="mrProgress">鳩 3/5 まで届いた</p>
+      <p class="note" id="mrFailReason">時間切れ</p>
+    </div>
+    <p class="result-sub"><strong id="mrScore">0</strong>点　<span class="note" id="mrBest">ステージ最高 0点</span></p>
+    <p class="new-record hidden" id="mrNewRecord">🎉 ステージ最高点を更新！</p>
+    <p class="note hidden" id="mrSaveError">※この環境では記録を保存できませんでした</p>
+    <div class="btn-row" id="mrButtons"></div>
+  </div>
+</div>
+
+<!-- 銃の選択（ゲーム中。開いている間はゲームが止まる） -->
+<div id="gunOverlay" class="overlay hidden">
+  <div class="panel wide">
+    <h2>銃を選ぶ</h2>
+    <div class="gun-row" id="gunRow"></div>
+    <div class="btn-row">
+      <button id="gunCloseBtn" class="big-btn secondary small" type="button">とじる</button>
     </div>
   </div>
 </div>
@@ -322,9 +686,8 @@
 //  設定値（ここの数字を変えると、ゲームのバランスが変わる）
 // =====================================================
 const CONFIG = {
-  TIME_LIMIT: 120,          // 制限時間（秒）
-  MAX_AMMO: 30,             // 弾の数
-  PIGEON_COUNT: 8,          // 街にいる鳩の数
+  TIME_LIMIT: 120,          // スコアアタックの制限時間（秒）
+  PIGEON_COUNT: 8,          // 街にいるふつうの鳩の数
   PIGEON_MIX: { stand: 4, walk: 2, fly: 2 }, // 鳩の種類の割合（止まる・歩く・飛ぶ）
   SCORE_STAND: 100,         // 止まっている鳩の点数
   SCORE_WALK: 150,          // 歩いている鳩の点数
@@ -345,13 +708,74 @@ const CONFIG = {
     graze: { mult: 0.3, label: 'かすり' },
   },
 
-  SCOPE_ZOOM: 4,            // スコープの倍率
   SCOPE_RADIUS_RATE: 0.44,  // スコープの丸窓の半径（画面の短い辺に対する割合）
   SCOPE_DRAG_SPEED: 0.8,    // スコープ中のドラッグの速さ（1で指と同じ。小さいほどゆっくり）
 
-  RELOAD_TIME: 0.8,         // 装てん時間（秒）
-  NO_SCOPE_SPREAD_PX: 24,   // スコープなしで弾がずれる最大の距離（画面上のピクセル。鳩2羽分くらい）
-  STARTLE_RADIUS: 6,        // 弾の近くの鳩が驚く範囲（鳩何羽分か）
+  STARTLE_RADIUS: 6,        // 弾の近くの鳩が驚く範囲（鳩何羽分か）。銃ごとの倍率 startleMult をかける
+
+  // ----- 銃（ここに足せば、あとで新しい銃を増やせる）-----
+  //   zoom：スコープの倍率（0 ならスコープなし）　ammoMission / ammoAttack：ミッション・スコアアタックの弾数
+  //   reload：1発ごとの装てん時間（秒）　spreadPx：スコープなしで弾がずれる最大の距離（画面のピクセル）
+  //   pellets：1回で出る粒の数　range：届く距離（Infinity なら どこまでも）
+  //   auto：押しっぱなしで連射するか　startleMult：鳩が驚く範囲の倍率
+  GUN_ORDER: ['sniper', 'shotgun', 'rapid'],
+  GUNS: {
+    sniper: {
+      name: 'スナイパー', desc: 'スコープ4倍・1発ずつ',
+      zoom: 4, ammoMission: 10, ammoAttack: 15, reload: 0.8,
+      spreadPx: 24, pellets: 1, range: Infinity, auto: false, startleMult: 1,
+    },
+    shotgun: {
+      name: 'ショットガン', desc: 'スコープなし・8粒が散らばる・近くだけ',
+      zoom: 0, ammoMission: 8, ammoAttack: 10, reload: 0.9,
+      spreadPx: 40, pellets: 8, range: 40, auto: false, startleMult: 1.5,
+      pelletHitMult: 1.3,      // 1粒の当たりやすさ（鳩の当たり判定を何倍にするか）
+    },
+    rapid: {
+      name: '連射銃', desc: 'スコープ2倍・押しっぱなしで連射',
+      zoom: 2, ammoMission: 60, ammoAttack: 90, reload: 1 / 8,   // 1秒に約8発
+      spreadPx: 14, pellets: 1, range: Infinity, auto: true, startleMult: 1,
+      scopeSpreadPx: 4,        // スコープ中のずれ（画面のピクセル）
+      climbDeg: 0.12,          // 1発ごとに照準が上にずれる角度（度）
+      spreadGrow: 1.5,         // 撃ち続けると、1発ごとにずれが広がる量（ピクセル）
+      spreadMaxPx: 30,         // ずれの最大
+    },
+  },
+
+  // ----- 特別な鳩 -----
+  GOLD_SCORE_MULT: 5,       // 金の鳩の点数の倍率
+  GOLD_PER_GAME: [1, 2],    // 1回の遊びで出る数（最小・最大）
+  GOLD_STAY_TIME: 15,       // 金の鳩がいる時間（秒）。過ぎると飛び去る
+  GOLD_STARTLE_MULT: 2,     // 金の鳩は、ふつうの何倍おどろきやすいか
+  GOLD_RESPAWN_STAGE: 5,    // ミッション4で、金の鳩がいなくなってから次が出るまで（秒）
+  FAST_SCORE_MULT: 2,       // すばやい鳩の点数の倍率
+  FAST_SPEED_MULT: 2,       // すばやい鳩の飛ぶ速さの倍率
+  FAST_SIZE: 0.8,           // すばやい鳩の大きさ（ふつうを1として）
+  FAST_COUNT: 1,            // すばやい鳩の数（いつもこのくらいいる）
+  FLOCK_INTERVAL: 30,       // 群れが出る間かく（秒）
+  FLOCK_FIRST: 10,          // 最初の群れが出るまで（秒）
+  FLOCK_SIZE: [5, 6],       // 群れの鳩の数（最小・最大）
+  FLOCK_STAY: 25,           // 群れが近くを飛んでいる時間（秒）。過ぎると飛び去る
+
+  // ----- ミッション（5ステージ）-----
+  //   goalType：'kills'（鳩を何羽）, 'headshots'（ヘッドショット）, 'flying'（飛んでいる鳩）, 'gold'（金の鳩）, 'flock'（群れの鳩）
+  //   star2Time：★2になる残り時間（秒）
+  //   star3Misses：★3になる外しの回数（この回数以内でクリア）
+  //   お題を達成したら、その場でクリア（残り時間と外しの回数で星が決まる）
+  //   gun：始めに持つ銃。flockInterval / flockFirst / goldAlways：そのステージだけの鳩の出かた
+  MISSIONS: [
+    { name: '練習',       goalText: '鳩を5羽',          unit: '鳩',  goalType: 'kills',     goal: 5,  time: 90, gun: 'sniper',
+      star2Time: 30, star3Misses: 3 },
+    { name: 'ねらい撃ち', goalText: 'ヘッドショット3回', unit: '頭',  goalType: 'headshots', goal: 3,  time: 90, gun: 'sniper',
+      star2Time: 30, star3Misses: 3 },
+    { name: '空の的',     goalText: '飛んでいる鳩を4羽', unit: '飛ぶ鳩', goalType: 'flying', goal: 4, time: 90, gun: 'rapid',
+      star2Time: 30, star3Misses: 5 },
+    { name: '金の鳩',     goalText: '金の鳩を1羽',      unit: '金',  goalType: 'gold',      goal: 1,  time: 60, gun: 'sniper',
+      star2Time: 20, star3Misses: 2, goldAlways: true },
+    { name: '大群',       goalText: '群れから10羽',     unit: '群れ', goalType: 'flock',    goal: 10, time: 60, gun: 'shotgun',
+      star2Time: 20, star3Misses: 3, flockInterval: 9, flockFirst: 1.5 },
+  ],
+  MISSION_SAVE_KEY: 'hatoSniper_v2_missions', // ミッションの記録（星・最高点・開いているステージ）を保存する名前
   FLEE_TIME_MIN: 2,         // 驚いた鳩が飛んでいる時間の最小（秒）
   FLEE_TIME_MAX: 4,         // 驚いた鳩が飛んでいる時間の最大（秒）
   RESPAWN_DELAY: 1.2,       // 鳩が消えてから新しい鳩が出るまで（秒）
@@ -392,6 +816,10 @@ const ui = {
   pauseOverlay: el('pauseOverlay'), rotateOverlay: el('rotateOverlay'),
   titleHigh: el('titleHigh'), resultScore: el('resultScore'), resultHits: el('resultHits'),
   newRecord: el('newRecord'), resultHigh: el('resultHigh'), saveError: el('saveError'),
+  goalText: el('goalText'), missionHint: el('missionHint'), banner: el('banner'),
+  bannerTitle: el('bannerTitle'), bannerSub: el('bannerSub'),
+  stageOverlay: el('stageOverlay'), stageGrid: el('stageGrid'),
+  missionResultOverlay: el('missionResultOverlay'), gunOverlay: el('gunOverlay'), gunRow: el('gunRow'),
 };
 
 // 3Dが使えないときは、理由を表示して止める
@@ -455,6 +883,25 @@ let flashTimer = 0;             // 撃ったときの光
 let titleTime = 0;              // タイトル画面でカメラをゆっくり動かすための時間
 let highScore = loadHighScore();
 
+// ----- v2で追加した状態 -----
+let mode = 'attack';            // 'attack'（スコアアタック）, 'mission'（ミッション）
+let stageIndex = 0;             // 遊んでいるステージ（0〜4）
+let gunId = 'sniper';           // 今持っている銃
+let ammoBy = {};                // 銃ごとの残り弾数 { sniper: 10, ... }
+let firing = false;             // 撃つボタンを押しっぱなしにしているか（連射銃で使う）
+let burstShots = 0, burstHit = false; // 連射の1回の押しっぱなしで撃った数・当たったか
+let misses = 0;                 // 外した回数（連射銃は、押しっぱなし1回で1羽も当たらなければ1回）
+let flyingKills = 0, goldKills = 0, flockKills = 0; // お題用の数
+let cleared = false;            // お題を達成したか
+let clearTimeLeft = 0;          // お題を達成したときの残り時間（★2の判定に使う）
+let goldTimes = [];             // 金の鳩を出す予定の時刻（ゲーム開始からの秒）
+let goldRespawnTimer = -1;      // ミッション4で、次の金の鳩までの残り時間
+let flockTimer = 0;             // 次の群れまでの残り時間
+let fastRespawnTimers = [];     // すばやい鳩がまた出るまでのタイマー
+let elapsed = 0;                // ゲームが始まってからの時間
+let bannerTimer = 0;            // まん中の大きな文字を出しておく残り時間
+let missionData = loadMissionData();
+
 // =====================================================
 //  ハイスコアの読み書き（ブラウザ内の localStorage を使う）
 // =====================================================
@@ -474,6 +921,35 @@ function saveHighScore(v) {
     return false;
   }
 }
+
+// ミッションの記録：{ stars: [3,2,0,0,0], best: [820,1300,0,0,0], unlocked: 3 }
+// 壊れたデータが入っていても、使える形に直してから使う
+function loadMissionData() {
+  const n = CONFIG.MISSIONS.length;
+  const data = { stars: new Array(n).fill(0), best: new Array(n).fill(0), unlocked: 1 };
+  try {
+    const raw = JSON.parse(localStorage.getItem(CONFIG.MISSION_SAVE_KEY) || 'null');
+    if (raw && typeof raw === 'object') {
+      for (let i = 0; i < n; i++) {
+        const s = raw.stars && Number(raw.stars[i]);
+        const b = raw.best && Number(raw.best[i]);
+        if (Number.isFinite(s)) data.stars[i] = clampInt(s, 0, 3);
+        if (Number.isFinite(b) && b > 0) data.best[i] = Math.round(b);
+      }
+      if (Number.isFinite(Number(raw.unlocked))) data.unlocked = clampInt(Number(raw.unlocked), 1, n);
+    }
+  } catch (e) { /* 読めなければ最初から */ }
+  return data;
+}
+function saveMissionData() {
+  try {
+    localStorage.setItem(CONFIG.MISSION_SAVE_KEY, JSON.stringify(missionData));
+    return true;
+  } catch (e) {
+    return false;
+  }
+}
+function clampInt(v, a, b) { return Math.max(a, Math.min(b, Math.round(v))); }
 
 // =====================================================
 //  効果音（音のファイルは使わず、ブラウザの音の機能 Web Audio で作る）
@@ -542,8 +1018,21 @@ function tone(when, dur, type, freqFrom, freqTo, vol) {
 
 const sfx = {
   // 銃声：「ドン」という低い音＋「パシュッ」という雑音
-  shot() {
+  shot(kind) {
     const t = audioCtx.currentTime;
+    if (kind === 'shotgun') {
+      // ショットガン：低く太い「ドゴン」
+      tone(t, 0.3, 'sine', 110, 35, 1.0);
+      noise(t, 0.45, 'lowpass', 2200, 180, 1.0);
+      noise(t + 0.03, 0.7, 'lowpass', 600, 100, 0.35);
+      return;
+    }
+    if (kind === 'rapid') {
+      // 連射銃：短く軽い「パン」（連続で鳴っても耳が痛くならないように小さめ）
+      tone(t, 0.08, 'square', 220, 90, 0.25);
+      noise(t, 0.12, 'lowpass', 4000, 600, 0.45);
+      return;
+    }
     tone(t, 0.25, 'sine', 140, 40, 0.9);
     noise(t, 0.35, 'lowpass', 3000, 250, 0.9);
     noise(t + 0.02, 0.6, 'lowpass', 800, 120, 0.25); // 遠くにひびく音
@@ -597,6 +1086,8 @@ function updateSoundButton() {
   const btn = el('soundBtn');
   btn.innerHTML = muted ? SOUND_OFF_ICON : SOUND_ON_ICON;
   btn.setAttribute('aria-label', muted ? '音をオンにする' : '音をオフにする');
+  el('titleSoundBtn').textContent = muted ? '🔇 音オフ' : '🔊 音オン';
+  el('titleSoundBtn').setAttribute('aria-label', muted ? '音をオンにする' : '音をオフにする');
 }
 
 // =====================================================
@@ -628,8 +1119,11 @@ camera.rotation.order = 'YXZ'; // 左右に回してから上下に傾ける
 //  手に持ったライフル（カメラにくっつけて、いつも画面の右下に見える）
 //  図形を組み合わせたオリジナルのデザイン。画面に近いので、霧や影の影響は受けない
 // =====================================================
-const rifle = new THREE.Group();
+const rifle = new THREE.Group();      // 手に持った銃ぜんたい（腕もふくむ）。この中で銃ごとの形を切りかえる
 const rifleFlash = new THREE.Group(); // 銃口の光
+const gunModels = {};                 // 銃ごとの形 { sniper: Group, shotgun: Group, rapid: Group }
+const MUZZLE_Z = { sniper: -1.32, shotgun: -1.08, rapid: -0.98 }; // 銃ごとの銃口の位置（前後）
+const MUZZLE_Y = { sniper: -0.07, shotgun: -0.06, rapid: -0.075 };
 {
   const metal = (c) => {
     const m = new THREE.MeshPhongMaterial({ shininess: 60, specular: new THREE.Color('#555555'), fog: false });
@@ -645,21 +1139,37 @@ const rifleFlash = new THREE.Group(); // 銃口の光
   const glove = matte('#1f2022'), sleeve = matte('#4d5a3d'), lens = metal('#1d3a55');
   lens.shininess = 120;
   lens.specular = new THREE.Color('#bfe6ff');
+  // ショットガン用：木の色と、使いこんだ鉄の色
+  const wood = matte('#8a5a33'), woodDark = matte('#6b4226'), steel = metal('#4a4f57'), brass = metal('#c9a24a');
+  // 連射銃用：黒い樹脂と、オリーブ色のパーツ
+  const poly = matte('#24272c'), olive = matte('#5f6b45'), red = new THREE.MeshBasicMaterial({ color: 0xff3b30, fog: false });
+
+  let cur = rifle; // いま部品を足している先
   const box = (w, h, d, m, x, y, z, rx) => {
     const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m);
     mesh.position.set(x, y, z);
     if (rx) mesh.rotation.x = rx;
-    rifle.add(mesh);
+    cur.add(mesh);
     return mesh;
   };
   const cyl = (r1, r2, len, m, x, y, z, seg) => {
     const mesh = new THREE.Mesh(new THREE.CylinderGeometry(r1, r2, len, seg || 16), m);
     mesh.rotation.x = Math.PI / 2;   // 前後（z）方向に向ける
     mesh.position.set(x, y, z);
-    rifle.add(mesh);
+    cur.add(mesh);
     return mesh;
   };
-  // ライフルは -z（前）に向いている。スコープの中心線が y=0
+  const disc = (r, m, x, y, z, back) => {
+    const mesh = new THREE.Mesh(new THREE.CircleGeometry(r, 20), m);
+    mesh.position.set(x, y, z);
+    if (!back) mesh.rotation.y = Math.PI;
+    cur.add(mesh);
+    return mesh;
+  };
+
+  // ----- スナイパー：長い銃身・大きなスコープ・二脚・砂色の木部 -----
+  // 銃は -z（前）に向いている。スコープの中心線が y=0
+  cur = gunModels.sniper = new THREE.Group();
   box(0.06, 0.07, 0.5, gun, 0, -0.075, 0);                 // 本体
   box(0.062, 0.012, 0.46, gunLight, 0, -0.035, -0.02);     // 上のレール
   box(0.058, 0.062, 0.42, tan, 0, -0.078, -0.45);          // 前のにぎり（ハンドガード）
@@ -673,29 +1183,68 @@ const rifleFlash = new THREE.Group(); // 銃口の光
   box(0.045, 0.11, 0.08, gun, 0, -0.15, -0.06, -0.15);     // 弾倉
   box(0.012, 0.012, 0.3, gunLight, 0.02, -0.125, -0.5);    // たたんだ二脚
   box(0.012, 0.012, 0.3, gunLight, -0.02, -0.125, -0.5);
-  // スコープ
-  cyl(0.022, 0.022, 0.3, gun, 0, 0, 0);                    // 筒
+  cyl(0.022, 0.022, 0.3, gun, 0, 0, 0);                    // スコープの筒
   cyl(0.034, 0.022, 0.08, gun, 0, 0, -0.19);               // 前の太い部分
   cyl(0.034, 0.034, 0.05, gun, 0, 0, -0.25);
   cyl(0.022, 0.028, 0.07, gun, 0, 0, 0.18);                // のぞく側
-  const front = new THREE.Mesh(new THREE.CircleGeometry(0.03, 20), lens);
-  front.position.set(0, 0, -0.276);
-  front.rotation.y = Math.PI;
-  rifle.add(front);
-  const back = new THREE.Mesh(new THREE.CircleGeometry(0.024, 20), lens);
-  back.position.set(0, 0, 0.216);
-  rifle.add(back);
+  disc(0.03, lens, 0, 0, -0.276);
+  disc(0.024, lens, 0, 0, 0.216, true);
   const turret = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.03, 12), gunLight);
   turret.position.set(0, 0.03, -0.02);
-  rifle.add(turret);
+  cur.add(turret);
   const turret2 = turret.clone();
   turret2.rotation.z = Math.PI / 2;
   turret2.position.set(0.03, 0, -0.02);
-  rifle.add(turret2);
+  cur.add(turret2);
   box(0.03, 0.035, 0.025, gunLight, 0, -0.022, -0.1);       // スコープの台
   box(0.03, 0.035, 0.025, gunLight, 0, -0.022, 0.08);
-  // 手と腕（手ぶくろ＋そで）
-  box(0.075, 0.05, 0.13, glove, 0, -0.12, -0.46);           // 左手（前のにぎり）
+
+  // ----- ショットガン：太く短い銃身・下に弾の筒・木のポンプとストック・スコープなし -----
+  cur = gunModels.shotgun = new THREE.Group();
+  box(0.064, 0.08, 0.36, steel, 0, -0.07, 0.02);           // 本体（機関部）
+  cyl(0.022, 0.022, 0.72, steel, 0, -0.05, -0.5);          // 太い銃身
+  cyl(0.026, 0.026, 0.05, gun, 0, -0.05, -0.85);           // 銃口のふち
+  cyl(0.017, 0.017, 0.62, gun, 0, -0.1, -0.42);            // 下の弾の筒（チューブマガジン）
+  const pump = cyl(0.034, 0.034, 0.24, wood, 0, -0.095, -0.42); // 前後に動かすポンプ（木）
+  for (let i = 0; i < 4; i++) cyl(0.036, 0.036, 0.012, woodDark, 0, -0.095, -0.34 - i * 0.05); // ポンプのみぞ
+  box(0.008, 0.012, 0.012, brass, 0, -0.022, -0.84);       // 銃口の上の照星（金色の玉）
+  box(0.03, 0.01, 0.3, gun, 0, -0.026, -0.1);              // 上のリブ（ねらう線）
+  box(0.05, 0.11, 0.38, wood, 0, -0.12, 0.38, -0.08);      // 木のストック
+  box(0.054, 0.13, 0.03, woodDark, 0, -0.14, 0.58);        // 肩当てのゴム
+  box(0.04, 0.1, 0.05, wood, 0, -0.14, 0.17, 0.4);         // にぎり
+  box(0.012, 0.03, 0.06, gun, 0, -0.12, 0.08);             // 引き金のわく
+  box(0.004, 0.02, 0.03, brass, 0.034, -0.08, 0.0);        // 横の金色のピン
+  pump.userData.pump = true;
+
+  // ----- 連射銃：短い黒い銃・赤い点の小さなスコープ・長い弾倉・前の縦グリップ -----
+  cur = gunModels.rapid = new THREE.Group();
+  box(0.058, 0.075, 0.42, poly, 0, -0.075, -0.02);         // 本体
+  box(0.06, 0.012, 0.5, gunLight, 0, -0.033, -0.08);       // 上のレール
+  box(0.062, 0.066, 0.34, olive, 0, -0.078, -0.4);         // ハンドガード（オリーブ色）
+  for (let i = 0; i < 6; i++) box(0.064, 0.008, 0.02, poly, 0, -0.05, -0.27 - i * 0.05); // 穴の列
+  cyl(0.013, 0.013, 0.3, gun, 0, -0.075, -0.7);            // 銃身
+  cyl(0.024, 0.02, 0.1, gun, 0, -0.075, -0.9);             // 消炎器（銃口の先）
+  box(0.04, 0.13, 0.06, poly, 0, -0.17, -0.06, -0.3);      // 長い弾倉（少し前に曲がる）
+  box(0.04, 0.07, 0.06, poly, 0, -0.26, -0.1, -0.45);
+  box(0.035, 0.1, 0.04, olive, 0, -0.15, -0.42);           // 前の縦グリップ
+  box(0.04, 0.1, 0.05, poly, 0, -0.14, 0.15, 0.35);        // にぎり
+  box(0.02, 0.06, 0.26, poly, 0, -0.07, 0.36);             // 細いストック（骨組み）
+  box(0.02, 0.02, 0.26, poly, 0, -0.125, 0.36);
+  box(0.05, 0.12, 0.03, poly, 0, -0.1, 0.5);               // 肩当て
+  // 2倍の簡易スコープ：四角い箱に丸いレンズ、中に赤い点
+  box(0.05, 0.05, 0.14, poly, 0, 0, -0.02);
+  disc(0.019, lens, 0, 0, -0.091);
+  disc(0.019, lens, 0, 0, 0.051, true);
+  const dot = new THREE.Mesh(new THREE.CircleGeometry(0.003, 10), red);
+  dot.position.set(0, 0, 0.052);
+  cur.add(dot);
+  box(0.03, 0.02, 0.05, gunLight, 0, -0.028, -0.02);       // スコープの台
+
+  for (const id in gunModels) rifle.add(gunModels[id]);
+
+  // 手と腕（手ぶくろ＋そで）。3つの銃で共通
+  cur = rifle;
+  box(0.075, 0.05, 0.13, glove, 0, -0.12, -0.44);           // 左手（前のにぎり）
   const leftArm = box(0.09, 0.09, 0.5, sleeve, -0.09, -0.24, -0.3);
   leftArm.rotation.set(0.5, -0.5, 0);
   box(0.07, 0.08, 0.07, glove, 0.005, -0.15, 0.17);          // 右手（グリップ）
@@ -706,7 +1255,7 @@ const rifleFlash = new THREE.Group(); // 銃口の光
   const f1 = new THREE.Mesh(new THREE.SphereGeometry(0.05, 10, 8), flashMat);
   f1.scale.set(1, 1, 2.2);
   rifleFlash.add(f1);
-  rifleFlash.position.set(0, -0.07, -1.32);
+  rifleFlash.position.set(0, MUZZLE_Y.sniper, MUZZLE_Z.sniper);
   rifleFlash.visible = false;
   rifle.add(rifleFlash);
 
@@ -1507,9 +2056,28 @@ function part(g, m, x, y, z, sx, sy, sz) {
   return mesh;
 }
 
+// 金の鳩：金色に光る材質（自分で少し光る emissive をつける）
+function goldMat(color, glow) {
+  const m = new THREE.MeshPhongMaterial({ shininess: 90, specular: new THREE.Color('#fff2b0') });
+  m.color = new THREE.Color(color).convertSRGBToLinear();
+  m.emissive = new THREE.Color(glow).convertSRGBToLinear();
+  return m;
+}
+const goldPalette = {
+  body: goldMat('#f2c230', '#6b4a00'), wing: goldMat('#ffd95a', '#7a5800'), head: goldMat('#e0aa1c', '#5c3f00'),
+  tail: goldMat('#d9a21a', '#5c3f00'), bar: goldMat('#a8740c', '#3a2700'), belly: goldMat('#ffe07a', '#7a5800'),
+};
+// すばやい鳩：濃い色
+const fastPalette = {
+  body: mat('#3a3d46'), wing: mat('#454955'), head: mat('#2a2c33'), tail: mat('#30333b'), bar: mat('#15161a'), belly: mat('#4a4e59'),
+};
+
 // 頭が +x の向きになるように作る。当たり判定の部位（zones）もここで決める
-function makePigeonModel() {
-  const pm = paletteMats[Math.floor(Math.random() * paletteMats.length)];
+// kind：'normal'（ふつう）, 'gold'（金）, 'fast'（すばやい）, 'flock'（群れ。見た目はふつう）
+function makePigeonModel(kind) {
+  const pm = kind === 'gold' ? goldPalette
+    : kind === 'fast' ? fastPalette
+    : paletteMats[Math.floor(Math.random() * paletteMats.length)];
   const root = new THREE.Group();
   const body = new THREE.Group();
   root.add(body);
@@ -1586,7 +2154,7 @@ function makePigeonModel() {
   }
   root.add(feet);
 
-  root.scale.setScalar(CONFIG.PIGEON_LEN);
+  root.scale.setScalar(CONFIG.PIGEON_LEN * (kind === 'fast' ? CONFIG.FAST_SIZE : 1));
 
   // 当たり判定の部位：鳩の中での位置と半径（鳩の長さ1あたり）
   const zones = [
@@ -1657,9 +2225,13 @@ function perchHeading(perch, dir) {
 }
 
 // type: 'stand'（止まる）, 'walk'（歩く）, 'fly'（飛ぶ）
-function spawnPigeon(type, avoidAim) {
+// kind: 'normal'（ふつう）, 'gold'（金）, 'fast'（すばやい）, 'flock'（群れ）
+function spawnPigeon(type, avoidAim, kind) {
+  kind = kind || 'normal';
   const p = {
-    alive: true, state: type, model: null,
+    alive: true, state: type, model: null, kind,
+    len: CONFIG.PIGEON_LEN * (kind === 'fast' ? CONFIG.FAST_SIZE : 1), // 当たり判定に使う大きさ
+    age: 0,                      // 出てからの時間（金の鳩が飛び去るのに使う）
     pos: new THREE.Vector3(), heading: rand(0, Math.PI * 2), t: rand(0, 10),
   };
   if (type === 'fly') {
@@ -1672,7 +2244,8 @@ function spawnPigeon(type, avoidAim) {
       if (!avoidAim || !nearAim(p.center, 25)) break;
     }
     p.angle = rand(0, Math.PI * 2);
-    p.spin = (Math.random() < 0.5 ? 1 : -1) * CONFIG.FLY_SPEED / p.radius;
+    const speed = CONFIG.FLY_SPEED * (kind === 'fast' ? CONFIG.FAST_SPEED_MULT : 1);
+    p.spin = (Math.random() < 0.5 ? 1 : -1) * speed / p.radius;
     p.pos.set(p.center.x + Math.cos(p.angle) * p.radius, p.center.y, p.center.z + Math.sin(p.angle) * p.radius);
   } else {
     const kinds = type === 'walk' ? ['ground', 'roof'] : ['roof', 'wire', 'bench', 'ground'];
@@ -1686,26 +2259,69 @@ function spawnPigeon(type, avoidAim) {
     p.turnTimer = rand(2, 6);
     p.heading = perchHeading(p.perch, p.dir) + (type === 'stand' ? rand(-1.2, 1.2) : 0);
   }
-  p.model = makePigeonModel();
+  p.model = makePigeonModel(kind);
   scene.add(p.model.root);
   pigeons.push(p);
+  return p;
+}
+
+// 群れ：5〜6羽が、見はり台の近く（ショットガンが届く距離）を、まとまって円をえがいて飛ぶ
+function spawnFlock() {
+  const n = Math.round(rand(CONFIG.FLOCK_SIZE[0], CONFIG.FLOCK_SIZE[1]));
+  // 群れの円の中心：カメラから 24〜28 くらい離れた所（円の半径6なので、近い所で約20、遠い所で約34）
+  let center = null;
+  for (let i = 0; i < 20; i++) {
+    const a = rand(0, Math.PI * 2), r = rand(24, 28);
+    center = new THREE.Vector3(CAM_POS.x + Math.sin(a) * r, rand(19, 24), CAM_POS.z - Math.cos(a) * r);
+    if (!nearAim(center, 30)) break; // 今見ている方向のど真ん中には出さない
+  }
+  const radius = 6;
+  const angle = rand(0, Math.PI * 2);
+  const spin = (Math.random() < 0.5 ? 1 : -1) * CONFIG.FLY_SPEED / radius;
+  for (let i = 0; i < n; i++) {
+    const p = {
+      alive: true, state: 'fly', model: null, kind: 'flock', len: CONFIG.PIGEON_LEN, age: 0,
+      pos: new THREE.Vector3(), heading: 0, t: rand(0, 10),
+      center: center.clone().add(new THREE.Vector3(0, rand(-0.8, 0.8), 0)),
+      radius: radius + rand(-1, 1),
+      angle: angle + rand(-0.25, 0.25),
+      spin,
+    };
+    p.pos.set(p.center.x + Math.cos(p.angle) * p.radius, p.center.y, p.center.z + Math.sin(p.angle) * p.radius);
+    p.model = makePigeonModel('flock');
+    scene.add(p.model.root);
+    pigeons.push(p);
+  }
+  play('flap');
+}
+
+// 金の鳩を出す（見える場所の屋根・電線・ベンチにとまる）
+function spawnGold() {
+  if (pigeons.some((q) => q.alive && q.kind === 'gold')) return; // 同時には1羽まで
+  spawnPigeon('stand', true, 'gold');
 }
 
 // 鳩の点数（いまの動きで決まる）
+function isFlying(p) {
+  return p.state === 'fly' || p.state === 'flee' || p.state === 'landing';
+}
 function scoreFor(p) {
-  if (p.state === 'fly' || p.state === 'flee' || p.state === 'landing') return CONFIG.SCORE_FLY;
-  if (p.state === 'walk') return CONFIG.SCORE_WALK;
-  return CONFIG.SCORE_STAND;
+  let base = CONFIG.SCORE_STAND;
+  if (isFlying(p)) base = CONFIG.SCORE_FLY;
+  else if (p.state === 'walk') base = CONFIG.SCORE_WALK;
+  if (p.kind === 'gold') base *= CONFIG.GOLD_SCORE_MULT;
+  if (p.kind === 'fast') base *= CONFIG.FAST_SCORE_MULT;
+  return base;
 }
 
 // 当たり判定の中心（鳩の体のまん中）
 // 弾の通り道が、どの部位に当たるかを調べる（当たらなければ null）
-function zoneHit(p, ray) {
+function zoneHit(p, ray, hitMult) {
   p.model.root.updateMatrixWorld(true);
   let found = null;
   for (const z of p.model.zones) {
     const c = z.at.clone().applyMatrix4(z.obj.matrixWorld);
-    const r = z.r * CONFIG.PIGEON_LEN;
+    const r = z.r * p.len * (hitMult || 1);
     const d = ray.distanceToPoint(c);
     if (d <= r) {
       // 弾の通り道が、部位のまん中に近いほど「その部位に当たった」とみなす
@@ -1718,23 +2334,31 @@ function zoneHit(p, ray) {
 }
 
 function hitCenter(p) {
-  return p.pos.clone().add(new THREE.Vector3(0, 0.35 * CONFIG.PIGEON_LEN, 0));
+  return p.pos.clone().add(new THREE.Vector3(0, 0.35 * p.len, 0));
 }
 
 // 鳩をおどろかせて飛び立たせる
 function startle(p, from) {
   p.state = 'flee';
   p.fleeTimer = rand(CONFIG.FLEE_TIME_MIN, CONFIG.FLEE_TIME_MAX);
+  // 金の鳩と群れは、驚いたらそのまま遠くへ飛び去る（鳩が増えすぎて重くならないように）
+  if (p.kind === 'gold' || p.kind === 'flock') p.leaving = true;
   const away = p.pos.clone().sub(from);
   away.y = 0;
   if (away.lengthSq() < 0.01) away.set(rand(-1, 1), 0, rand(-1, 1));
-  away.normalize().multiplyScalar(CONFIG.FLEE_SPEED * rand(0.7, 1.0));
+  away.normalize().multiplyScalar(CONFIG.FLEE_SPEED * rand(0.7, 1.0) * (p.kind === 'gold' ? 1.5 : 1));
   p.vel = new THREE.Vector3(away.x, CONFIG.FLEE_SPEED * rand(0.4, 0.7), away.z);
   p.perch = null;
 }
 
 function updatePigeon(p, dt) {
   p.t += dt;
+  p.age += dt;
+  // 金の鳩は、しばらくすると自分から飛び去る
+  const stay = p.kind === 'gold' ? CONFIG.GOLD_STAY_TIME : p.kind === 'flock' ? CONFIG.FLOCK_STAY : Infinity;
+  if (!p.leaving && p.age > stay) {
+    startle(p, p.pos.clone().add(new THREE.Vector3(rand(-1, 1), 0, rand(-1, 1))));
+  }
 
   if (p.state === 'stand') {
     // ときどき向きを変える
@@ -1772,13 +2396,18 @@ function updatePigeon(p, dt) {
     // 驚いて飛び去る
     p.pos.addScaledVector(p.vel, dt);
     p.vel.y *= Math.pow(0.35, dt);  // だんだん上昇がゆるやかになる
-    if (Math.abs(p.pos.x) > 120) p.vel.x = -Math.sign(p.pos.x) * Math.abs(p.vel.x);
-    if (p.pos.z > 110) p.vel.z = -Math.abs(p.vel.z);
-    if (p.pos.z < -115) p.vel.z = Math.abs(p.vel.z);
-    p.pos.y = Math.min(p.pos.y, 50);
+    if (!p.leaving) {
+      if (Math.abs(p.pos.x) > 120) p.vel.x = -Math.sign(p.pos.x) * Math.abs(p.vel.x);
+      if (p.pos.z > 110) p.vel.z = -Math.abs(p.vel.z);
+      if (p.pos.z < -115) p.vel.z = Math.abs(p.vel.z);
+      p.pos.y = Math.min(p.pos.y, 50);
+    }
     p.heading = Math.atan2(-p.vel.z, p.vel.x);
     p.fleeTimer -= dt;
-    if (p.fleeTimer <= 0) {
+    if (p.leaving) {
+      // 飛び去る鳩：街の外へ向かって高く上がり、時間が来たら消える
+      if (p.fleeTimer <= 0) p.gone = true;
+    } else if (p.fleeTimer <= 0) {
       // 街の別の場所（屋根・電線・ベンチ）をえらんで降りに行く
       const spot = randomSpot(['roof', 'wire', 'bench'], p.pos, 20, false);
       if (spot) {
@@ -1920,7 +2549,28 @@ function addPuff(pos, color, size) {
 // =====================================================
 //  ゲームの流れ（開始・撃つ・終了・一時停止）
 // =====================================================
-function startGame() {
+// 今の銃の設定
+function gun() { return CONFIG.GUNS[gunId]; }
+function totalAmmo() { return CONFIG.GUN_ORDER.reduce((sum, id) => sum + (ammoBy[id] || 0), 0); }
+function mission() { return CONFIG.MISSIONS[stageIndex]; }
+
+// お題の進み具合（今いくつか）
+function goalProgress() {
+  if (mode !== 'mission') return 0;
+  switch (mission().goalType) {
+    case 'kills': return hits;
+    case 'headshots': return headshots;
+    case 'flying': return flyingKills;
+    case 'gold': return goldKills;
+    case 'flock': return flockKills;
+    default: return 0;
+  }
+}
+
+// newMode：'attack' か 'mission'。stage：ミッションのステージ番号（0〜4）
+function startGame(newMode, stage) {
+  if (newMode) mode = newMode;
+  if (typeof stage === 'number') stageIndex = stage;
   for (const p of pigeons) removePigeon(p);
   for (const f of feathers) scene.remove(f.mesh);
   for (const p of puffs) { scene.remove(p.mesh); p.mesh.material.dispose(); }
@@ -1930,129 +2580,258 @@ function startGame() {
 
   yaw = 0;
   pitch = -0.15;
-  timeLeft = CONFIG.TIME_LIMIT;
-  ammo = CONFIG.MAX_AMMO;
+  const m = mode === 'mission' ? mission() : null;
+  timeLeft = m ? m.time : CONFIG.TIME_LIMIT;
+  // 銃ごとの弾をそろえる。最初の銃は、ミッションならステージで決めた銃
+  ammoBy = {};
+  for (const id of CONFIG.GUN_ORDER) ammoBy[id] = m ? CONFIG.GUNS[id].ammoMission : CONFIG.GUNS[id].ammoAttack;
+  gunId = m ? m.gun : 'sniper';
+  ammo = ammoBy[gunId];
+  updateRifleLook();
   score = 0; shots = 0; hits = 0;
   reloadTimer = 0; endTimer = -1;
   pigeons = []; respawnTimers = []; feathers = []; puffs = []; drops = []; floatTexts = [];
   scopeOn = false; scopeWant = false; scopeAnim = 0; paused = false;
   recoil = 0; slowTimer = 0; hitMarkerTimer = 0; hitFlashTimer = 0; fovPunch = 0;
   combo = 0; comboText = null; zoneText = null; headshots = 0;
+  firing = false; burstShots = 0; burstHit = false; misses = 0;
+  flyingKills = 0; goldKills = 0; flockKills = 0;
+  cleared = false; clearTimeLeft = 0; elapsed = 0;
+  fastRespawnTimers = [];
   activePointers.clear();
   updateZoom();
   applyCamera(0, 0);
 
   for (let i = 0; i < CONFIG.PIGEON_COUNT; i++) spawnPigeon(randomPigeonType(), false);
+  for (let i = 0; i < CONFIG.FAST_COUNT; i++) spawnPigeon('fly', false, 'fast');
+
+  // 金の鳩の予定：ミッション4はいつも1羽。それ以外は1回の遊びで1〜2羽、時間のなかほどに出す
+  goldTimes = [];
+  goldRespawnTimer = -1;
+  if (m && m.goldAlways) {
+    goldRespawnTimer = 1.5;
+  } else {
+    const total = timeLeft;
+    const n = Math.round(rand(CONFIG.GOLD_PER_GAME[0], CONFIG.GOLD_PER_GAME[1]));
+    for (let i = 0; i < n; i++) goldTimes.push(rand(total * 0.12, total * 0.75));
+    goldTimes.sort((a, b) => a - b);
+  }
+  // 群れの予定
+  flockTimer = m && m.flockFirst !== undefined ? m.flockFirst : CONFIG.FLOCK_FIRST;
 
   gameState = 'playing';
   document.body.classList.add('playing');
   ui.titleOverlay.classList.add('hidden');
+  ui.stageOverlay.classList.add('hidden');
   ui.resultOverlay.classList.add('hidden');
+  ui.missionResultOverlay.classList.add('hidden');
   ui.pauseOverlay.classList.add('hidden');
+  ui.gunOverlay.classList.add('hidden');
+  ui.goalText.classList.toggle('hidden', !m);
+  ui.missionHint.classList.toggle('hidden', !m);
+  if (m) {
+    ui.missionHint.textContent = 'お題：' + m.goalText + '　★2 残り' + m.star2Time + '秒以上　★3 外し' + m.star3Misses + '回以内';
+    showBanner('ステージ' + (stageIndex + 1) + '　' + m.name, m.goalText + '（' + m.time + '秒）', 2.5);
+  } else {
+    showBanner('スコアアタック', CONFIG.TIME_LIMIT + '秒で、できるだけ高い点を', 2);
+  }
   updateUI(true);
   checkOrientation();
 }
 
+// 画面のまん中に、しばらく大きな文字を出す
+function showBanner(title, sub, sec) {
+  ui.bannerTitle.textContent = title;
+  ui.bannerSub.textContent = sub || '';
+  ui.banner.classList.remove('hidden');
+  bannerTimer = sec;
+}
+
 const raycaster = new THREE.Raycaster();
 
-function fire() {
-  if (gameState !== 'playing' || paused || reloadTimer > 0 || ammo <= 0) return;
-  ammo--;
-  shots++;
-  reloadTimer = CONFIG.RELOAD_TIME;
-  recoil = 1;
-  flashTimer = 0.08;
-  muzzleTimer = 0.06;
-  play('shot');
-  if (ammo > 0) play('reload');
-
-  // 弾の向き。スコープなしなら、画面上で少しずれる
-  applyCamera(0, 0);
-  const ndc = new THREE.Vector2(0, 0);
-  if (!scopeOn) {
-    const r = CONFIG.NO_SCOPE_SPREAD_PX * Math.sqrt(Math.random());
-    const a = Math.random() * Math.PI * 2;
-    ndc.x = (Math.cos(a) * r) / (W / 2);
-    ndc.y = (Math.sin(a) * r) / (H / 2);
-  }
-  raycaster.setFromCamera(ndc, camera);
-  const ray = raycaster.ray;
-
-  // 建物や地面に当たる場所
+// 弾1粒の通り道で、いちばん手前の鳩（と当たった部位）・建物を探す
+// hitMult：当たり判定の大きさの倍率（ショットガンの粒で使う）
+function traceShot(ray, range, hitMult) {
+  hitMult = hitMult || 1;
+  raycaster.ray.copy(ray);
+  raycaster.far = range;
   const wallHit = raycaster.intersectObjects(collidables, false)[0];
-  const wallDist = wallHit ? wallHit.distance : Infinity;
-
-  // 鳩に当たったか：弾の通り道と、鳩の部位（頭・胴・羽）との距離で判定（建物の後ろの鳩には当たらない）
-  // どの部位にも当たらなくても、体の近くを通れば「かすり」
-  const hitR = CONFIG.PIGEON_LEN * CONFIG.HIT_RATE;
+  raycaster.far = Infinity;
+  const wallDist = wallHit ? wallHit.distance : range;
   let target = null, best = Infinity, hitZone = 'graze';
   for (const p of pigeons) {
     if (!p.alive) continue;
+    const hitR = p.len * CONFIG.HIT_RATE * hitMult;
     const c = hitCenter(p);
     const along = c.clone().sub(ray.origin).dot(ray.direction);
-    if (along < 0 || along > wallDist + hitR) continue;
+    if (along < 0 || along > wallDist + hitR) continue; // 建物の後ろ・届かない所の鳩には当たらない
     if (ray.distanceToPoint(c) > hitR) continue;
-    // 部位ごとに調べる。いちばん手前で当たった部位を採用
-    const z = zoneHit(p, ray);
-    const key = z ? z.along : along + hitR; // かすりは部位より優先度を下げる
+    // 部位ごとに調べる。いちばん手前で当たった部位を採用（かすりは部位より優先度を下げる）
+    const z = zoneHit(p, ray, hitMult);
+    const key = z ? z.along : along + hitR;
     if (key < best) { best = key; target = p; hitZone = z ? z.zone : 'graze'; }
   }
+  // 届く距離の外で止まった弾は、そこで消える（土ぼこりは出さない）
+  return { target, zone: hitZone, wallHit: wallHit || null, endPoint: wallHit ? wallHit.point.clone() : null };
+}
 
-  let impact = null;
-  if (target) {
-    impact = hitCenter(target);
-    const zoneInfo = CONFIG.ZONES[hitZone];
-    const pts = Math.max(10, Math.round(scoreFor(target) * zoneInfo.mult / 10) * 10);
-    score += pts;
-    hits++;
-    if (hitZone === 'head') headshots++;
-    if (zoneInfo.label) zoneText = { text: zoneInfo.label, life: 1.1, head: hitZone === 'head' };
-    removePigeon(target);
-    addFeathers(impact, ray.direction);
-    addPuff(impact, 0xffffff, CONFIG.PIGEON_LEN * 0.6);
-    addBlood(impact, ray.direction);
-    floatTexts.push({ pos: impact.clone(), text: '+' + pts, life: 1.2, big: pts >= CONFIG.SCORE_FLY });
-    respawnTimers.push(CONFIG.RESPAWN_DELAY);
-    // 爽快感の演出：一瞬スロー・ヒットマーク・少しズーム・画面のふちが光る
-    slowTimer = CONFIG.SLOW_TIME;
+// 鳩に当たったときの処理（点数・お題・演出）
+function hitPigeon(target, hitZone, dir) {
+  const impact = hitCenter(target);
+  const zoneInfo = CONFIG.ZONES[hitZone];
+  const pts = Math.max(10, Math.round(scoreFor(target) * zoneInfo.mult / 10) * 10);
+  score += pts;
+  hits++;
+  if (hitZone === 'head') headshots++;
+  if (isFlying(target)) flyingKills++;
+  if (target.kind === 'gold') goldKills++;
+  if (target.kind === 'flock') flockKills++;
+  if (zoneInfo.label) zoneText = { text: zoneInfo.label, life: 1.1, head: hitZone === 'head' };
+  if (target.kind === 'gold') zoneText = { text: '金の鳩！', life: 1.4, head: true };
+  removePigeon(target);
+  addFeathers(impact, dir);
+  addPuff(impact, target.kind === 'gold' ? 0xffd75a : 0xffffff, CONFIG.PIGEON_LEN * 0.6);
+  addBlood(impact, dir);
+  floatTexts.push({ pos: impact.clone(), text: '+' + pts, life: 1.2, big: pts >= CONFIG.SCORE_FLY });
+  // ふつうの鳩・すばやい鳩は、しばらくすると別の所にまた出る（群れと金の鳩は出ない）
+  if (target.kind === 'normal') respawnTimers.push(CONFIG.RESPAWN_DELAY);
+  if (target.kind === 'fast') fastRespawnTimers.push(CONFIG.RESPAWN_DELAY * 2);
+  if (target.kind === 'gold' && mode === 'mission' && mission().goldAlways) goldRespawnTimer = CONFIG.GOLD_RESPAWN_STAGE;
+  return { impact, pts };
+}
+
+// 撃つ（1回ぶん）。ショットガンは粒をまとめて出す
+function fire() {
+  if (gameState !== 'playing' || paused || reloadTimer > 0) return;
+  if (endTimer >= 0) return; // 終わりが決まったあとは撃たない
+  if (ammo <= 0) return;
+  const g = gun();
+  ammo--;
+  ammoBy[gunId] = ammo;
+  shots++;
+  reloadTimer = g.reload;
+  recoil = g.auto ? 0.45 : 1;
+  flashTimer = 0.08;
+  muzzleTimer = 0.06;
+  play('shot', gunId);
+  if (!g.auto && ammo > 0) play('reload');
+
+  applyCamera(0, 0);
+  // 弾のずれる大きさ（画面のピクセル）
+  let spread = scopeOn ? (g.scopeSpreadPx || 0) : g.spreadPx;
+  if (g.auto) spread += Math.min(burstShots * g.spreadGrow, g.spreadMaxPx); // 撃ち続けるほど広がる
+
+  const hitList = [];      // 当たった鳩 { target, zone }
+  let missPoint = null;    // 外れたときに土ぼこりを出す場所
+  let firstDir = null;
+  for (let i = 0; i < g.pellets; i++) {
+    const ndc = new THREE.Vector2(0, 0);
+    if (spread > 0) {
+      const r = spread * Math.sqrt(Math.random());
+      const a = Math.random() * Math.PI * 2;
+      ndc.x = (Math.cos(a) * r) / (W / 2);
+      ndc.y = (Math.sin(a) * r) / (H / 2);
+    }
+    raycaster.setFromCamera(ndc, camera);
+    const ray = raycaster.ray.clone();
+    if (!firstDir) firstDir = ray.direction.clone();
+    const res = traceShot(ray, g.range, g.pelletHitMult);
+    if (res.target) {
+      // 同じ鳩に何粒当たっても1羽ぶん。いちばんよい部位を使う
+      const order = ['head', 'body', 'wing', 'graze'];
+      const same = hitList.find((h) => h.target === res.target);
+      if (!same) hitList.push({ target: res.target, zone: res.zone, dir: ray.direction.clone() });
+      else if (order.indexOf(res.zone) < order.indexOf(same.zone)) same.zone = res.zone;
+    } else if (res.endPoint) {
+      addPuff(res.endPoint, 0xb8a68a, g.pellets > 1 ? 0.5 : 1);
+      if (!missPoint) missPoint = res.endPoint;
+    }
+  }
+
+  const impacts = [];
+  for (const h of hitList) impacts.push(hitPigeon(h.target, h.zone, h.dir).impact);
+  if (hitList.length > 0) {
+    // 爽快感の演出：一瞬スロー・ヒットマーク・少しズーム・画面のふちが光る（連射銃は控えめ）
+    if (!g.auto) slowTimer = CONFIG.SLOW_TIME;
     hitMarkerTimer = 0.4;
     hitFlashTimer = 0.35;
-    fovPunch = 1;
-    hitShake = 1;
-    combo++;
-    if (combo >= 2) comboText = { text: combo + '連続ヒット！', life: 1.3 };
+    fovPunch = g.auto ? 0.4 : 1;
+    hitShake = g.auto ? 0.4 : 1;
+    combo += hitList.length;
+    if (hitList.length >= 2) comboText = { text: hitList.length + '羽まとめて！', life: 1.3 };
+    else if (combo >= 2) comboText = { text: combo + '連続ヒット！', life: 1.3 };
     play('hit', combo);
+    burstHit = true;
   } else {
     combo = 0; // 外したら連続はリセット
-    if (wallHit) {
-      impact = wallHit.point.clone();
-      addPuff(impact);
-    }
+    if (!g.auto) misses++;  // 連射銃は、指を離したときにまとめて数える
+  }
+  if (g.auto) {
+    burstShots++;
+    // 撃ち続けると照準が少しずつ上にずれる（指で下に引いて直す）
+    pitch = clamp(pitch + g.climbDeg * DEG * (1 + burstShots * 0.04), CONFIG.PITCH_MIN * DEG, CONFIG.PITCH_MAX * DEG);
+    yaw += rand(-0.5, 0.5) * g.climbDeg * DEG;
   }
   pigeons = pigeons.filter((p) => p.alive);
 
-  // 弾の近くの鳩は驚いて飛び立つ（当たっても外れても）
-  const startleR = CONFIG.STARTLE_RADIUS * CONFIG.PIGEON_LEN;
+  // 弾の近くの鳩は驚いて飛び立つ（当たっても外れても）。範囲は銃ごとに変える
+  const startleR = CONFIG.STARTLE_RADIUS * CONFIG.PIGEON_LEN * g.startleMult;
+  const centers = impacts.length ? impacts : (missPoint ? [missPoint] : []);
+  const aimRay = new THREE.Ray(CAM_POS.clone(), firstDir);
   let anyStartled = false;
   for (const p of pigeons) {
     const c = hitCenter(p);
-    const near = impact ? c.distanceTo(impact) <= startleR : ray.distanceToPoint(c) <= startleR;
-    if (near) { startle(p, impact || c); anyStartled = true; }
+    const r = startleR * (p.kind === 'gold' ? CONFIG.GOLD_STARTLE_MULT : 1);
+    const near = centers.length ? centers.some((q) => c.distanceTo(q) <= r) : aimRay.distanceToPoint(c) <= r;
+    if (near) { startle(p, centers[0] || c); anyStartled = true; }
   }
   if (anyStartled) play('flap');
 
-  if (ammo <= 0) endTimer = CONFIG.END_DELAY;
+  checkGoal();
+  if (totalAmmo() <= 0 && endTimer < 0) endTimer = CONFIG.END_DELAY;
   updateUI(true);
 }
 
-function endGame() {
+// 撃つボタンを離した（連射の区切り）
+function endBurst() {
+  if (burstShots > 0 && !burstHit) misses++;
+  burstShots = 0;
+  burstHit = false;
+}
+
+// お題を達成したか調べる
+function checkGoal() {
+  if (mode !== 'mission' || cleared) return;
+  if (goalProgress() < mission().goal) return;
+  // 達成したら、その場でクリア（残り時間と外しの回数で星が決まる）
+  cleared = true;
+  clearTimeLeft = timeLeft;
+  showBanner('クリア！', '', 1.2);
+  endTimer = CONFIG.END_DELAY;
+}
+
+// 星の数を数える（★1＝クリア、★2＝残り時間、★3＝ステージごとの条件）
+function countStars() {
+  const m = mission();
+  const s2 = clearTimeLeft >= m.star2Time;
+  const s3 = misses <= m.star3Misses;
+  return { total: 1 + (s2 ? 1 : 0) + (s3 ? 1 : 0), s2, s3 };
+}
+
+function endGame(reason) {
   gameState = 'result';
   scopeOn = false; scopeWant = false; scopeAnim = 0;
+  if (firing) { firing = false; endBurst(); }
   updateZoom();
   activePointers.clear();
   document.body.classList.remove('playing');
+  ui.reloadText.classList.add('hidden');
+  ui.banner.classList.add('hidden');
+  ui.goalText.classList.add('hidden');
+  ui.missionHint.classList.add('hidden');
+  if (mode === 'mission') { showMissionResult(reason); return; }
 
-  // 命中率（1発も撃っていなければ「―」）
+  // ----- スコアアタックの結果（今までと同じ）-----
   const rate = shots > 0 ? Math.round((hits / shots) * 100) + '%' : '―';
   ui.resultScore.textContent = score;
   ui.resultHits.textContent = '命中 ' + hits + ' / ' + shots + '発（命中率 ' + rate + '）・ヘッドショット ' + headshots + '回';
@@ -2067,14 +2846,120 @@ function endGame() {
   ui.saveError.classList.toggle('hidden', saved);
   ui.resultHigh.textContent = highScore;
   ui.titleHigh.textContent = highScore;
-  ui.reloadText.classList.add('hidden');
   ui.resultOverlay.classList.remove('hidden');
   play('finish', isNew);
+}
+
+// ミッションの結果画面
+function showMissionResult(reason) {
+  const m = mission();
+  const i = stageIndex;
+  el('mrStage').textContent = 'ステージ' + (i + 1) + '　' + m.name + '（' + m.goalText + '）';
+  el('mrScore').textContent = score;
+  const buttons = el('mrButtons');
+  buttons.innerHTML = '';
+  const addBtn = (label, cls, onClick) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'big-btn ' + cls;
+    b.textContent = label;
+    b.addEventListener('click', onClick);
+    buttons.appendChild(b);
+    return b;
+  };
+
+  // 記録の更新（失敗しても、前の星・最高点は減らさない）
+  const isNewBest = score > missionData.best[i];
+  if (isNewBest) missionData.best[i] = score;
+  let stars = 0;
+  if (cleared) {
+    stars = countStars().total;
+    missionData.stars[i] = Math.max(missionData.stars[i], stars);
+    missionData.unlocked = Math.max(missionData.unlocked, Math.min(i + 2, CONFIG.MISSIONS.length));
+  }
+  const saved = saveMissionData();
+  el('mrBest').textContent = 'ステージ最高 ' + missionData.best[i] + '点';
+  el('mrNewRecord').classList.toggle('hidden', !isNewBest || score === 0);
+  el('mrSaveError').classList.toggle('hidden', saved);
+
+  el('mrClear').classList.toggle('hidden', !cleared);
+  el('mrFail').classList.toggle('hidden', cleared);
+  if (cleared) {
+    const c = countStars();
+    el('mrTitle').textContent = 'クリア！';
+    const starsEl = el('mrStars');
+    starsEl.innerHTML = '';
+    for (let k = 0; k < 3; k++) {
+      const s = document.createElement('span');
+      s.textContent = '★';
+      if (k >= stars) s.className = 'off';
+      starsEl.appendChild(s);
+    }
+    starsEl.setAttribute('aria-label', '星3つ中' + stars + 'つ');
+    const notes = el('mrStarNotes');
+    notes.innerHTML = '';
+    const note = (ok, text) => {
+      const li = document.createElement('li');
+      li.textContent = (ok ? '✔ ' : '― ') + text;
+      notes.appendChild(li);
+    };
+    note(true, '★1 お題クリア');
+    note(c.s2, '★2 残り' + m.star2Time + '秒以上でクリア（クリア時 残り' + Math.ceil(clearTimeLeft) + '秒）');
+    note(c.s3, '★3 外し' + m.star3Misses + '回以内でクリア（外し ' + misses + '回）');
+    const next = i + 1 < CONFIG.MISSIONS.length;
+    if (next) addBtn('次へ', '', () => { initAudio(); startGame('mission', i + 1); });
+    addBtn('もう一回', next ? 'secondary' : '', () => { initAudio(); startGame('mission', i); });
+    addBtn('ステージ選択', 'secondary', showStageSelect);
+  } else {
+    el('mrTitle').textContent = '失敗…';
+    el('mrProgress').textContent = m.unit + ' ' + goalProgress() + '/' + m.goal + ' まで届いた';
+    el('mrFailReason').textContent = reason === 'ammo' ? '弾がなくなりました' : '時間切れ';
+    // 失敗したときは「もう一回」を大きく。「次へ」は出さない
+    addBtn('もう一回', 'huge', () => { initAudio(); startGame('mission', i); });
+    addBtn('ステージ選択', 'secondary small', showStageSelect);
+  }
+  ui.missionResultOverlay.classList.remove('hidden');
+  if (!cleared) play('finish', false);
+}
+
+// ステージ選択画面をつくって出す
+function showStageSelect() {
+  gameState = 'title';
+  for (const p of pigeons) removePigeon(p);
+  pigeons = [];
+  ui.titleOverlay.classList.add('hidden');
+  ui.missionResultOverlay.classList.add('hidden');
+  ui.resultOverlay.classList.add('hidden');
+  const grid = ui.stageGrid;
+  grid.innerHTML = '';
+  CONFIG.MISSIONS.forEach((m, i) => {
+    const open = i < missionData.unlocked;
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'stage-card' + (open ? '' : ' locked');
+    const s = missionData.stars[i];
+    if (open) {
+      b.innerHTML = '<span class="num">' + (i + 1) + '</span>'
+        + '<span class="name"></span>'
+        + '<span class="stars">' + '★'.repeat(s) + '☆'.repeat(3 - s) + '</span>'
+        + '<span class="best">最高 ' + missionData.best[i] + '点</span>';
+      b.querySelector('.name').textContent = m.name;
+      b.setAttribute('aria-label', 'ステージ' + (i + 1) + ' ' + m.name + '、星' + s + 'つ、最高' + missionData.best[i] + '点');
+      b.addEventListener('click', () => { initAudio(); startGame('mission', i); });
+    } else {
+      b.innerHTML = '<span class="num">🔒</span><span class="name">ステージ' + (i + 1) + '</span><span class="best">前をクリアで解放</span>';
+      b.disabled = true;
+      b.setAttribute('aria-label', 'ステージ' + (i + 1) + '、まだ開いていません');
+    }
+    grid.appendChild(b);
+  });
+  ui.stageOverlay.classList.remove('hidden');
 }
 
 function pauseGame() {
   if (gameState !== 'playing' || paused) return;
   paused = true;
+  if (firing) { firing = false; endBurst(); }
   activePointers.clear();
   ui.pauseOverlay.classList.remove('hidden');
 }
@@ -2084,11 +2969,59 @@ function resumeGame() {
   paused = false;
   lastTime = performance.now(); // 止まっていた時間をとばす
   ui.pauseOverlay.classList.add('hidden');
+  ui.gunOverlay.classList.add('hidden');
+}
+
+// ----- 銃の持ち替え（左上の「銃」ボタン）-----
+function openGunSelect() {
+  if (gameState !== 'playing' || paused) return;
+  paused = true;            // 選んでいる間は、時間も鳩も止まる
+  if (firing) { firing = false; endBurst(); }
+  activePointers.clear();
+  const row = ui.gunRow;
+  row.innerHTML = '';
+  for (const id of CONFIG.GUN_ORDER) {
+    const g = CONFIG.GUNS[id];
+    const left = ammoBy[id] || 0;
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'gun-card' + (id === gunId ? ' current' : '') + (left <= 0 ? ' empty' : '');
+    b.innerHTML = '<span class="g-name"></span><span class="g-desc"></span><span class="g-ammo"></span>';
+    b.querySelector('.g-name').textContent = g.name;
+    b.querySelector('.g-desc').textContent = g.desc;
+    b.querySelector('.g-ammo').textContent = left > 0 ? '残り ' + left + '発' : '弾切れ';
+    if (left <= 0) {
+      b.disabled = true;
+    } else {
+      b.addEventListener('click', () => { switchGun(id); resumeGame(); });
+    }
+    b.setAttribute('aria-label', g.name + '、' + (left > 0 ? '残り' + left + '発' : '弾切れ') + (id === gunId ? '、今持っている銃' : ''));
+    row.appendChild(b);
+  }
+  ui.gunOverlay.classList.remove('hidden');
+}
+
+function switchGun(id) {
+  if (id === gunId) return;
+  gunId = id;
+  ammo = ammoBy[id];
+  reloadTimer = 0;           // 持ち替えによる待ち時間はなし
+  scopeWant = false; scopeOn = false; scopeAnim = 0;
+  updateRifleLook();
+  updateZoom();
+  updateUI(true);
+}
+
+// 持っている銃の形だけを見せ、銃口の光の位置も合わせる
+function updateRifleLook() {
+  for (const id in gunModels) gunModels[id].visible = id === gunId;
+  rifleFlash.position.set(0, MUZZLE_Y[gunId], MUZZLE_Z[gunId]);
 }
 
 // スコープボタン：ライフルを持ち上げてのぞく／下ろす（のぞききるまでは拡大しない）
 function toggleScope() {
   if (gameState !== 'playing' || paused) return;
+  if (gun().zoom <= 0) return; // スコープのない銃
   scopeWant = !scopeWant;
   play('scope', scopeWant);
   if (!scopeWant) scopeOn = false; // 下ろすときは、すぐにスコープの画面をやめる
@@ -2096,10 +3029,11 @@ function toggleScope() {
   updateUI(true);
 }
 
-// スコープのときは視野をせまくして拡大する
+// スコープのときは視野をせまくして拡大する（倍率は銃ごと）
 function baseFov() {
   const fov = CONFIG.FOV * DEG;
-  const zoomed = 2 * Math.atan(Math.tan(fov / 2) / CONFIG.SCOPE_ZOOM);
+  const z = gun().zoom || 1;
+  const zoomed = 2 * Math.atan(Math.tan(fov / 2) / z);
   return (scopeOn ? zoomed : fov) / DEG;
 }
 function updateZoom() {
@@ -2130,6 +3064,10 @@ function update(realDt) {
   if (hitFlashTimer > 0) hitFlashTimer -= realDt;
   if (comboText) { comboText.life -= realDt; if (comboText.life <= 0) comboText = null; }
   if (zoneText) { zoneText.life -= realDt; if (zoneText.life <= 0) zoneText = null; }
+  if (bannerTimer > 0 && !paused) {
+    bannerTimer -= realDt;
+    if (bannerTimer <= 0) ui.banner.classList.add('hidden');
+  }
   // 命中スロー中は、鳩や羽の動き（ゲームの時間）だけゆっくりにする
   let dt = realDt;
   if (slowTimer > 0) {
@@ -2146,10 +3084,42 @@ function update(realDt) {
   if (paused) return;
 
   timeLeft -= realDt;
+  elapsed += realDt;
   if (reloadTimer > 0) reloadTimer = Math.max(0, reloadTimer - realDt);
   if (flashTimer > 0) flashTimer -= realDt;
 
+  // 連射銃：撃つボタンを押しているあいだ、装てんが終わるたびに撃つ
+  if (firing && gun().auto && reloadTimer <= 0 && ammo > 0) fire();
+
   for (const p of pigeons) updatePigeon(p, dt);
+  // 飛び去った鳩（金の鳩）を消す
+  for (const p of pigeons) {
+    if (p.gone) {
+      removePigeon(p);
+      if (p.kind === 'gold' && mode === 'mission' && mission().goldAlways) goldRespawnTimer = CONFIG.GOLD_RESPAWN_STAGE;
+    }
+  }
+  pigeons = pigeons.filter((p) => p.alive);
+
+  // 特別な鳩を出す
+  if (goldTimes.length && elapsed >= goldTimes[0]) { goldTimes.shift(); spawnGold(); }
+  if (goldRespawnTimer >= 0) {
+    goldRespawnTimer -= dt;
+    if (goldRespawnTimer < 0) spawnGold();
+  }
+  flockTimer -= dt;
+  if (flockTimer <= 0) {
+    spawnFlock();
+    const m = mode === 'mission' ? mission() : null;
+    flockTimer = m && m.flockInterval ? m.flockInterval : CONFIG.FLOCK_INTERVAL;
+  }
+  for (let i = fastRespawnTimers.length - 1; i >= 0; i--) {
+    fastRespawnTimers[i] -= dt;
+    if (fastRespawnTimers[i] <= 0) {
+      fastRespawnTimers.splice(i, 1);
+      spawnPigeon('fly', true, 'fast');
+    }
+  }
 
   // 新しい鳩を出す（今見ている場所からは離れたところに）
   for (let i = respawnTimers.length - 1; i >= 0; i--) {
@@ -2208,11 +3178,11 @@ function update(realDt) {
   // 終わりの判定
   if (endTimer >= 0) {
     endTimer -= realDt;
-    if (endTimer <= 0) { endGame(); return; }
+    if (endTimer <= 0) { endGame(cleared ? 'clear' : 'ammo'); return; }
   }
   if (timeLeft <= 0) {
     timeLeft = 0;
-    endGame();
+    endGame('time');
     return;
   }
   updateUI(false);
@@ -2226,21 +3196,36 @@ function updateUI(force) {
     ui.timeText.textContent = '残り ' + t + '秒';
     ui.timeText.classList.toggle('warn', t <= 10);
   }
-  if (force || lastShown.ammo !== ammo) {
-    ui.ammoText.textContent = '弾 ' + ammo;
-    ui.ammoText.classList.toggle('warn', ammo <= 5);
+  const g = gun();
+  if (force || lastShown.ammo !== ammo || lastShown.gun !== gunId) {
+    ui.ammoText.textContent = g.name + ' 弾 ' + ammo;
+    const full = mode === 'mission' ? g.ammoMission : g.ammoAttack;
+    ui.ammoText.classList.toggle('warn', ammo <= Math.max(2, Math.round(full * 0.2)));
   }
   if (force || lastShown.score !== score) ui.scoreText.textContent = '点 ' + score;
-  const reloading = reloadTimer > 0 && ammo > 0;
-  if (force || lastShown.reloading !== reloading) {
-    ui.reloadText.classList.toggle('hidden', !reloading);
-    ui.fireBtn.classList.toggle('reloading', reloading);
+  const prog = goalProgress();
+  if (mode === 'mission' && (force || lastShown.prog !== prog || lastShown.cleared !== cleared)) {
+    const m = mission();
+    ui.goalText.textContent = m.unit + ' ' + prog + '/' + m.goal + (cleared ? ' ✔' : '');
+    ui.goalText.classList.toggle('done', cleared);
   }
-  if (force || lastShown.scope !== scopeWant) {
+  // 照準の下の文字：装てん中・弾切れ
+  const reloading = reloadTimer > 0 && ammo > 0 && !g.auto;
+  const empty = ammo <= 0 && totalAmmo() > 0;
+  const msg = empty ? '弾切れ　左上の「銃」で持ち替え' : reloading ? '装てん中…' : '';
+  if (force || lastShown.msg !== msg) {
+    ui.reloadText.textContent = msg;
+    ui.reloadText.classList.toggle('hidden', !msg);
+    ui.fireBtn.classList.toggle('reloading', reloading || ammo <= 0);
+  }
+  const noScope = g.zoom <= 0;
+  if (force || lastShown.scope !== scopeWant || lastShown.noScope !== noScope) {
     ui.scopeBtn.classList.toggle('on', scopeWant);
-    ui.scopeLabel.textContent = scopeWant ? 'もどす' : 'スコープ';
+    ui.scopeBtn.classList.toggle('disabled', noScope);
+    ui.scopeBtn.setAttribute('aria-disabled', noScope ? 'true' : 'false');
+    ui.scopeLabel.textContent = noScope ? 'なし' : scopeWant ? 'もどす' : 'スコープ' + (g.zoom !== 4 ? g.zoom + '倍' : '');
   }
-  lastShown = { t, ammo, score, reloading, scope: scopeWant };
+  lastShown = { t, ammo, gun: gunId, score, prog, cleared, msg, scope: scopeWant, noScope };
 }
 
 // =====================================================
@@ -2264,7 +3249,7 @@ function render() {
   octx.clearRect(0, 0, W, H);
   if (gameState !== 'playing') return;
   if (scopeOn) {
-    drawScope(Math.min(W, H) * CONFIG.SCOPE_RADIUS_RATE);
+    drawScope(Math.min(W, H) * CONFIG.SCOPE_RADIUS_RATE * (gunId === 'rapid' ? 1.1 : 1), gunId === 'rapid');
   } else if (scopeAnim < 0.3) {
     drawCrosshair();
   }
@@ -2300,7 +3285,8 @@ function updateRifle() {
 // ふつうの照準（点線の丸は、スコープなしで弾がずれる範囲）
 function drawCrosshair() {
   const cx = W / 2, cy = H / 2;
-  const spread = CONFIG.NO_SCOPE_SPREAD_PX;
+  const g = gun();
+  const spread = g.spreadPx + (g.auto ? Math.min(burstShots * g.spreadGrow, g.spreadMaxPx) : 0);
   const lines = () => {
     octx.beginPath();
     octx.arc(cx, cy, spread, 0, Math.PI * 2);
@@ -2325,7 +3311,8 @@ function drawCrosshair() {
 }
 
 // スコープの見た目（まわりは黒。レンズの反射と十字線）
-function drawScope(r) {
+// simple が true なら、連射銃の簡易スコープ（十字線なし・赤い輪と点）
+function drawScope(r, simple) {
   const cx = W / 2, cy = H / 2;
   // 丸窓の外を黒くぬる（四角と丸を重ねて、丸の中だけぬらない）
   octx.fillStyle = '#000';
@@ -2358,6 +3345,15 @@ function drawScope(r) {
   octx.strokeStyle = '#111';
   octx.lineWidth = 10;
   octx.beginPath(); octx.arc(cx, cy, r + 2, 0, Math.PI * 2); octx.stroke();
+  if (simple) {
+    // 簡易スコープ：赤い輪と点だけ
+    octx.strokeStyle = 'rgba(255,70,60,0.9)';
+    octx.lineWidth = 2;
+    octx.beginPath(); octx.arc(cx, cy, 16, 0, Math.PI * 2); octx.stroke();
+    octx.fillStyle = '#ff3b3b';
+    octx.beginPath(); octx.arc(cx, cy, 2.5, 0, Math.PI * 2); octx.fill();
+    return;
+  }
   // 十字線
   octx.strokeStyle = 'rgba(20,20,20,0.85)';
   octx.lineWidth = 1.5;
@@ -2536,25 +3532,61 @@ canvas3d.addEventListener('lostpointercapture', releasePointer);
 
 // ボタンは「押した瞬間」に反応させる（指を離すのを待たない）
 ui.scopeBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); toggleScope(); });
-ui.fireBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); fire(); });
+// 撃つボタン：押した瞬間に1発。連射銃は、押しているあいだ撃ち続ける
+let firePointer = null;
+ui.fireBtn.addEventListener('pointerdown', (e) => {
+  e.preventDefault();
+  if (gameState !== 'playing' || paused) return;
+  firePointer = e.pointerId;
+  try { ui.fireBtn.setPointerCapture(e.pointerId); } catch (err) { /* できなくても続ける */ }
+  if (gun().auto) { firing = true; burstShots = 0; burstHit = false; }
+  fire();
+});
+const releaseFire = (e) => {
+  if (e.pointerId !== firePointer) return;
+  firePointer = null;
+  if (firing) { firing = false; endBurst(); }
+};
+ui.fireBtn.addEventListener('pointerup', releaseFire);
+ui.fireBtn.addEventListener('pointercancel', releaseFire);
+ui.fireBtn.addEventListener('lostpointercapture', releaseFire);
 
-// スタート・もう一回・つづけるを押したときに、音の準備もする（スマホのルールのため）
-el('startBtn').addEventListener('click', () => { initAudio(); startGame(); });
-el('retryBtn').addEventListener('click', () => { initAudio(); startGame(); });
+// 銃の持ち替え
+el('gunBtn').addEventListener('click', openGunSelect);
+el('gunCloseBtn').addEventListener('click', () => { initAudio(); resumeGame(); });
+
+// タイトル：ミッション・スコアアタックを押したときに、音の準備もする（スマホのルールのため）
+el('missionBtn').addEventListener('click', () => { initAudio(); showStageSelect(); });
+el('attackBtn').addEventListener('click', () => { initAudio(); startGame('attack'); });
+el('stageBackBtn').addEventListener('click', showTitle);
+el('retryBtn').addEventListener('click', () => { initAudio(); startGame('attack'); });
 el('resumeBtn').addEventListener('click', () => { initAudio(); resumeGame(); });
-el('soundBtn').addEventListener('click', () => {
+const toggleSound = () => {
   muted = !muted;
   saveMuted();
   initAudio();
   updateSoundButton();
-});
-el('toTitleBtn').addEventListener('click', () => {
+};
+el('soundBtn').addEventListener('click', toggleSound);
+el('titleSoundBtn').addEventListener('click', toggleSound);
+el('toTitleBtn').addEventListener('click', showTitle);
+
+// タイトルのミッションボタンに、集めた星の数を出す
+function updateTitleInfo() {
+  const got = missionData.stars.reduce((a, b) => a + b, 0);
+  el('titleStars').textContent = got > 0 ? '★ ' + got + ' / ' + CONFIG.MISSIONS.length * 3 + '　ステージ' + missionData.unlocked + 'まで解放' : '5つのお題に挑戦';
+}
+
+function showTitle() {
+  updateTitleInfo();
   gameState = 'title';
   for (const p of pigeons) removePigeon(p);
   pigeons = [];
   ui.resultOverlay.classList.add('hidden');
+  ui.missionResultOverlay.classList.add('hidden');
+  ui.stageOverlay.classList.add('hidden');
   ui.titleOverlay.classList.remove('hidden');
-});
+}
 
 // ページが勝手にスクロール・拡大しないようにする（パネルの中だけはスクロール可）
 document.addEventListener('touchmove', (e) => {
@@ -2601,7 +3633,7 @@ function loop(now) {
 }
 
 el('howtoTime').textContent = CONFIG.TIME_LIMIT;
-el('howtoAmmo').textContent = CONFIG.MAX_AMMO;
+updateTitleInfo();
 ui.titleHigh.textContent = highScore;
 updateSoundButton();
 buildCity();
@@ -2611,7 +3643,10 @@ requestAnimationFrame(loop);
 // 動作確認用に中身をのぞけるようにする（遊ぶのには関係なし）
 window.__game = {
   get pigeons() { return pigeons; },
-  get state() { return { score, hits, shots, ammo, reloadTimer, gameState, yaw, pitch }; },
+  get state() { return { score, hits, shots, ammo, reloadTimer, gameState, yaw, pitch, mode, stageIndex, gunId, ammoBy, misses, headshots, flyingKills, goldKills, flockKills, cleared, timeLeft, paused }; },
+  get missionData() { return missionData; },
+  switchGun, fire, spawnFlock, spawnGold, openGunSelect,
+  setFiring(v) { firing = v; if (v) { burstShots = 0; burstHit = false; } else endBurst(); },
   aimAt(v) {
     const d = v.clone().sub(CAM_POS);
     yaw = Math.atan2(-d.x, -d.z);
