@@ -222,27 +222,34 @@
   #errorOverlay { z-index: 200; background: #1f2a44; }
 
   /* ===== v2で追加：銃ボタン・お題・ステージ選択・銃の選択 ===== */
-  /* 左上の小さな「銃」ボタン（音ボタンと同じ大きさ） */
+  /* 「銃」ボタン：左手の親指で押しやすいように、スコープボタンの上に置く（v2.1で変更） */
   #gunBtn {
     position: fixed;
-    top: calc(env(safe-area-inset-top) + 6px);
-    left: calc(env(safe-area-inset-left) + 12px);
-    min-width: 52px;
-    height: 44px;
-    padding: 0 10px;
-    border-radius: 999px;
-    border: 2px solid rgba(255, 255, 255, 0.7);
+    left: calc(env(safe-area-inset-left) + 22px);
+    bottom: calc(env(safe-area-inset-bottom) + 150px);  /* スコープボタンとの間を広めにあける */
+    width: 84px;
+    height: 60px;
+    border-radius: 18px;
+    border: 2px solid rgba(255, 255, 255, 0.75);
     background: rgba(18, 22, 30, 0.55);
     color: #fff;
-    font-size: 14px;
-    font-weight: bold;
     font-family: inherit;
+    flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 4px;
-    touch-action: manipulation;
+    gap: 2px;
+    z-index: 5;
+    touch-action: none;       /* 押したときに画面のスクロールやズームを起こさない */
+    -webkit-backdrop-filter: blur(4px);
+    backdrop-filter: blur(4px);
+    transition: transform 0.08s;
   }
-  #hud { left: calc(env(safe-area-inset-left) + 74px); right: calc(env(safe-area-inset-right) + 64px); flex-wrap: wrap; }
+  /* 見た目より少し広い範囲を「押せる場所」にする（指が少しずれても反応する） */
+  #gunBtn::before { content: ""; position: absolute; inset: -10px -12px -8px -12px; }
+  #gunBtn:active { transform: scale(0.94); }
+  #gunBtn .gun-btn-top { display: flex; align-items: center; gap: 4px; font-size: 13px; font-weight: bold; }
+  #gunBtn .gun-btn-name { font-size: 12px; opacity: 0.9; white-space: nowrap; }
+  #hud { left: calc(env(safe-area-inset-left) + 12px); right: calc(env(safe-area-inset-right) + 64px); flex-wrap: wrap; }
   #hud .hud-item { font-size: 15px; padding: 5px 12px; }
   .hud-item.goal { background: rgba(59, 125, 216, 0.85); }
   .hud-item.goal.done { background: rgba(46, 160, 90, 0.9); }
@@ -315,10 +322,10 @@
     touch-action: manipulation;
   }
 
-  /* ステージ選択（横に5つ並べる） */
+  /* ステージ選択（横に5つずつ、2段で並べる） */
   .stage-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin: 10px 0 4px; }
   .stage-card {
-    min-height: 104px;
+    min-height: 84px;
     border: 2px solid #d6dbe4;
     border-radius: 14px;
     background: #fff;
@@ -340,6 +347,31 @@
   .stage-card.locked .num { color: #8a909c; }
   .stage-card:not(.locked):active { transform: scale(0.97); }
   .panel.wide { max-width: 680px; }
+  .stage-grid.few { grid-template-columns: repeat(3, 1fr); } /* ステージが3つの場所（森・火山） */
+
+  /* 場所の選択（街・森・火山を横に3つ並べる） */
+  .place-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin: 10px 0 4px; }
+  .place-card {
+    min-height: 132px;
+    border: 2px solid #d6dbe4;
+    border-radius: 16px;
+    background: #fff;
+    font-family: inherit;
+    color: var(--text);
+    padding: 10px 8px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    text-align: center;
+    touch-action: manipulation;
+  }
+  .place-card:active { transform: scale(0.97); }
+  .place-card .icon { font-size: 30px; line-height: 1; }
+  .place-card .name { font-size: 17px; font-weight: bold; color: var(--main); }
+  .place-card .desc { font-size: 11px; color: var(--sub); line-height: 1.4; }
+  .place-card .info { font-size: 12px; font-weight: bold; color: #b07800; }
 
   /* 結果の星 */
   .result-stars { font-size: 40px; letter-spacing: 6px; color: #e8a400; line-height: 1.2; }
@@ -505,12 +537,15 @@
 </div>
 <div id="missionHint" class="hidden">お題：鳩を5羽</div>
 <div id="banner" class="hidden"><strong id="bannerTitle"></strong><span id="bannerSub"></span></div>
-<!-- 左上の「銃」ボタン：押すとゲームが止まって銃を選べる -->
+<!-- 「銃」ボタン（スコープボタンの上）：押すとゲームが止まって銃を選べる -->
 <button id="gunBtn" class="game-ui" type="button" aria-label="銃を持ち替える">
-  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-    <path d="M2 9h17l3-2v4h-6l-2 3h-3l-1 5H6l1-5H2z"/>
-  </svg>
-  <span>銃</span>
+  <span class="gun-btn-top">
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M2 9h17l3-2v4h-6l-2 3h-3l-1 5H6l1-5H2z"/>
+    </svg>
+    持ち替え
+  </span>
+  <span class="gun-btn-name" id="gunBtnName">スナイパー</span>
 </button>
 <div id="reloadText" class="hidden">装てん中…</div>
 <button id="scopeBtn" class="round-btn game-ui" type="button" aria-label="スコープ">
@@ -570,18 +605,18 @@
       <div class="title-text">
         <p class="title-kicker">POPPO SNIPER : REVENGE</p>
         <h1 class="title-name">ポッポスナイパー<span class="sr-only">：</span><span class="title-sub">復讐</span></h1>
-        <p class="title-tag">見はり台から、街の鳩をねらい撃て</p>
+        <p class="title-tag">街・森・火山・遊園地。鳩だけをねらい撃て</p>
       </div>
     </div>
     <!-- 右：モードを選ぶ大きなボタン -->
     <div class="title-menu">
       <button id="missionBtn" class="mode-btn" type="button">
         <span class="mode-icon" aria-hidden="true">🎯</span>
-        <span class="mode-label">ミッション<small id="titleStars">5つのお題に挑戦</small></span>
+        <span class="mode-label">ミッション<small id="titleStars">9つのお題に挑戦</small></span>
       </button>
       <button id="attackBtn" class="mode-btn attack" type="button">
         <span class="mode-icon" aria-hidden="true">⏱️</span>
-        <span class="mode-label">スコアアタック<small><span id="howtoTime">120</span>秒・ハイスコア <strong id="titleHigh">0</strong></small></span>
+        <span class="mode-label">スコアアタック<small><span id="howtoTime">120</span>秒・最高 <strong id="titleHigh">0</strong></small></span>
       </button>
       <div class="title-foot">
         <span class="title-tips">ドラッグでねらう・左上「銃」で持ち替え</span>
@@ -591,10 +626,21 @@
   </div>
 </div>
 
+<!-- 場所の選択（街・森・火山） -->
+<div id="placeOverlay" class="overlay hidden">
+  <div class="panel wide">
+    <h2 id="placeTitle">場所をえらぶ</h2>
+    <div class="place-grid" id="placeGrid"></div>
+    <div class="btn-row">
+      <button id="placeBackBtn" class="big-btn secondary small" type="button">もどる</button>
+    </div>
+  </div>
+</div>
+
 <!-- ステージ選択 -->
 <div id="stageOverlay" class="overlay hidden">
   <div class="panel wide">
-    <h2>ミッション</h2>
+    <h2 id="stageTitle">ミッション</h2>
     <div class="stage-grid" id="stageGrid"></div>
     <p class="note">ステージをクリアすると、次のステージが開きます</p>
     <div class="btn-row">
@@ -610,7 +656,7 @@
     <div class="big-score"><span id="resultScore">0</span>点</div>
     <p class="result-sub" id="resultHits">命中 0 / 0発（命中率 ―）</p>
     <p class="new-record hidden" id="newRecord">🎉 ハイスコア更新！</p>
-    <p class="score-line">ハイスコア <strong id="resultHigh">0</strong></p>
+    <p class="score-line"><span id="resultPlace">ハイスコア</span> <strong id="resultHigh">0</strong></p>
     <p class="note hidden" id="saveError">※この環境ではハイスコアを保存できませんでした</p>
     <div class="btn-row">
       <button id="retryBtn" class="big-btn" type="button">もう一回</button>
@@ -747,7 +793,7 @@ const CONFIG = {
   GOLD_PER_GAME: [1, 2],    // 1回の遊びで出る数（最小・最大）
   GOLD_STAY_TIME: 15,       // 金の鳩がいる時間（秒）。過ぎると飛び去る
   GOLD_STARTLE_MULT: 2,     // 金の鳩は、ふつうの何倍おどろきやすいか
-  GOLD_RESPAWN_STAGE: 5,    // ミッション4で、金の鳩がいなくなってから次が出るまで（秒）
+  GOLD_RESPAWN_STAGE: 5,    // 金の鳩ステージ（4・8）で、金の鳩がいなくなってから次が出るまで（秒）
   FAST_SCORE_MULT: 2,       // すばやい鳩の点数の倍率
   FAST_SPEED_MULT: 2,       // すばやい鳩の飛ぶ速さの倍率
   FAST_SIZE: 0.8,           // すばやい鳩の大きさ（ふつうを1として）
@@ -757,12 +803,13 @@ const CONFIG = {
   FLOCK_SIZE: [5, 6],       // 群れの鳩の数（最小・最大）
   FLOCK_STAY: 25,           // 群れが近くを飛んでいる時間（秒）。過ぎると飛び去る
 
-  // ----- ミッション（5ステージ）-----
-  //   goalType：'kills'（鳩を何羽）, 'headshots'（ヘッドショット）, 'flying'（飛んでいる鳩）, 'gold'（金の鳩）, 'flock'（群れの鳩）
+  // ----- ミッション（9ステージ。6〜9は上級）-----
+  //   goalType：'wheel'（観覧車のゴンドラにいる鳩）, 'kills'（鳩を何羽）, 'headshots'（ヘッドショット）, 'flying'（飛んでいる鳩）, 'gold'（金の鳩）, 'flock'（群れの鳩）
   //   star2Time：★2になる残り時間（秒）
   //   star3Misses：★3になる外しの回数（この回数以内でクリア）
   //   お題を達成したら、その場でクリア（残り時間と外しの回数で星が決まる）
   //   gun：始めに持つ銃。flockInterval / flockFirst / goldAlways：そのステージだけの鳩の出かた
+  //   ammo：そのステージだけの弾数（例：{ sniper: 14 }）。書かなければ銃ごとの ammoMission を使う
   MISSIONS: [
     { name: '練習',       goalText: '鳩を5羽',          unit: '鳩',  goalType: 'kills',     goal: 5,  time: 90, gun: 'sniper',
       star2Time: 30, star3Misses: 3 },
@@ -774,7 +821,121 @@ const CONFIG = {
       star2Time: 20, star3Misses: 2, goldAlways: true },
     { name: '大群',       goalText: '群れから10羽',     unit: '群れ', goalType: 'flock',    goal: 10, time: 60, gun: 'shotgun',
       star2Time: 20, star3Misses: 3, flockInterval: 9, flockFirst: 1.5 },
+    // ----- ここから上級（1〜5より、数を増やし・時間を短く・弾を減らし・星の条件をきびしく）-----
+    { name: '一撃必中',   goalText: 'ヘッドショット6回', unit: '頭',  goalType: 'headshots', goal: 6,  time: 60, gun: 'sniper',
+      star2Time: 20, star3Misses: 1, ammo: { sniper: 10, rapid: 40 } },
+    { name: '空中戦',     goalText: '飛んでいる鳩を9羽', unit: '飛ぶ鳩', goalType: 'flying', goal: 9, time: 60, gun: 'rapid',
+      star2Time: 20, star3Misses: 3, ammo: { rapid: 40 } },
+    { name: '金の連鎖',   goalText: '金の鳩を3羽',      unit: '金',  goalType: 'gold',      goal: 3,  time: 50, gun: 'sniper',
+      star2Time: 12, star3Misses: 1, goldAlways: true, ammo: { sniper: 8 } },
+    { name: '大群の嵐',   goalText: '群れから22羽',     unit: '群れ', goalType: 'flock',    goal: 22, time: 55, gun: 'shotgun',
+      star2Time: 12, star3Misses: 1, flockInterval: 7, flockFirst: 1.5, ammo: { shotgun: 10, rapid: 40 } },
+    // ----- 森（place: 'forest'）。葉のゆれで鳩が見え隠れする -----
+    { place: 'forest', name: '木もれ日',   goalText: '鳩を5羽',          unit: '鳩',  goalType: 'kills',     goal: 5, time: 90, gun: 'sniper',
+      star2Time: 30, star3Misses: 3 },
+    { place: 'forest', name: '葉のすき間', goalText: 'ヘッドショット3回', unit: '頭',  goalType: 'headshots', goal: 3, time: 90, gun: 'sniper',
+      star2Time: 25, star3Misses: 3 },
+    { place: 'forest', name: '森の空',     goalText: '飛んでいる鳩を5羽', unit: '飛ぶ鳩', goalType: 'flying', goal: 5, time: 80, gun: 'rapid',
+      star2Time: 25, star3Misses: 5 },
+    // ----- 火山（place: 'volcano'）。噴火で照準がぶれ、鳩が一斉に飛び立つ -----
+    { place: 'volcano', name: '火山のふもと', goalText: '鳩を6羽',          unit: '鳩',  goalType: 'kills',  goal: 6, time: 90, gun: 'sniper',
+      star2Time: 30, star3Misses: 3 },
+    { place: 'volcano', name: '噴火のあと',   goalText: '飛んでいる鳩を5羽', unit: '飛ぶ鳩', goalType: 'flying', goal: 5, time: 80, gun: 'rapid',
+      star2Time: 25, star3Misses: 5 },
+    { place: 'volcano', name: '灰の中の金',   goalText: '金の鳩を1羽',      unit: '金',  goalType: 'gold',   goal: 1, time: 60, gun: 'sniper',
+      star2Time: 20, star3Misses: 2, goldAlways: true },
+    // ----- 遊園地（place: 'park'）。観覧車の鳩は動き、コースターで鳩が逃げる -----
+    { place: 'park', name: 'ようこそ',       goalText: '鳩を5羽',          unit: '鳩',  goalType: 'kills',  goal: 5, time: 90, gun: 'sniper',
+      star2Time: 30, star3Misses: 3 },
+    { place: 'park', name: '回る観覧車',     goalText: '観覧車の鳩を3羽',   unit: '観覧車', goalType: 'wheel', goal: 3, time: 90, gun: 'sniper',
+      star2Time: 25, star3Misses: 3, wheelBias: 0.7 },
+    { place: 'park', name: 'コースター騒ぎ', goalText: '飛んでいる鳩を5羽', unit: '飛ぶ鳩', goalType: 'flying', goal: 5, time: 80, gun: 'rapid',
+      star2Time: 25, star3Misses: 5 },
   ],
+  // ↑ place を書かないミッションは「街」。場所ごとに、上から順に ステージ1, 2, 3… になる
+
+  // ----- 場所（ステージの舞台）。見た目の色はここで変えられる -----
+  //   sky：空のグラデーション（上・中・下）　fog：遠くがかすむ色　fogNear / fogFar：かすみ始め・見えなくなる距離
+  //   hemi：空からの光の色と強さ　sunColor / sunPower：太陽の光　hint：遊び始めに出す一言
+  PLACE_ORDER: ['city', 'forest', 'volcano', 'park'],
+  PLACES: {
+    city: {
+      name: '街', icon: '🏙️', desc: 'ビルと公園。いつもの見はり台',
+      sky: ['#5fb4ea', '#a9dbf4', '#e4f4fb'], fog: '#d6ecf7', fogNear: 100, fogFar: 330,
+      hemi: ['#ffffff', '#b7a27c', 0.55], sunColor: '#fff1d6', sunPower: 0.65, sunVisible: true,
+      hint: '',
+    },
+    forest: {
+      name: '森', icon: '🌲', desc: '葉がゆれて鳩が見え隠れ。葉に当たると弾が止まる',
+      sky: ['#7fb8d8', '#bfe0e6', '#e6f2e4'], fog: '#c9dfcf', fogNear: 70, fogFar: 270,
+      hemi: ['#f2fff0', '#5a6b3c', 0.6], sunColor: '#fff4d0', sunPower: 0.6, sunVisible: true,
+      hint: '葉がゆれて開いたすき間をねらおう',
+    },
+    volcano: {
+      name: '火山', icon: '🌋', desc: 'ときどき噴火。ゆれと灰に注意、鳩は一斉に飛ぶ',
+      sky: ['#3d3442', '#9c6a5c', '#e0a47c'], fog: '#a88f82', fogNear: 110, fogFar: 430,
+      hemi: ['#ffe2cc', '#4a2f28', 0.55], sunColor: '#ffc9a0', sunPower: 0.6, sunVisible: false,
+      hint: '地鳴りがしたら噴火の合図。飛び立つ鳩をねらおう',
+    },
+    park: {
+      name: '遊園地', icon: '🎡', desc: '観覧車の鳩は動く。コースターが来ると鳩が逃げる',
+      sky: ['#5fb0ee', '#b3dcf6', '#fbe8ee'], fog: '#e2eef7', fogNear: 100, fogFar: 330,
+      hemi: ['#ffffff', '#b7a27c', 0.58], sunColor: '#fff1d6', sunPower: 0.65, sunVisible: true,
+      hint: '観覧車の鳩は動きを先読み。風船は割らないで',
+    },
+  },
+
+  // ----- 遊園地の仕掛け：観覧車とジェットコースター -----
+  PARK: {
+    WHEEL_RADIUS: 20,         // 観覧車の半径
+    WHEEL_GONDOLAS: 12,       // ゴンドラの数
+    WHEEL_SPEED: 0.09,        // 観覧車の回る速さ（1秒あたりの角度。ラジアン）
+    COASTER_FIRST: 8,         // 遊び始めてから、最初にコースターが走るまで（秒）
+    COASTER_INTERVAL: [14, 20], // 次に走るまでの間かく（秒。最小・最大）
+    COASTER_SPEED: 24,        // コースターの速さ（1秒あたりの距離）
+    COASTER_SCARE: 9,         // コースターがこの距離まで近づくと、鳩が驚いて飛ぶ
+  },
+
+  // ----- 撃ったらダメなもの（おとり）-----
+  DECOY: {
+    // インコ（鳩じゃない鳥）の数は、難しさに合わせて変える
+    //   ミッション：場所ごとに、ステージ1, 2, 3… の順の数（序盤は0羽、難しいステージほど多い）
+    //   ミッションに parrots: 2 のように書けば、そちらが優先される
+    PARROTS_BY_STAGE: {
+      city:    [0, 0, 1, 1, 1, 1, 2, 2, 3, 3],  // 街は1〜5が基本、6〜10が上級
+      forest:  [0, 1, 2],
+      volcano: [1, 1, 2],
+      park:    [1, 2, 2],
+    },
+    PARROT_COUNT_ATTACK: [1, 2], // スコアアタックの数（最小・最大）
+    PARROT_PENALTY: 300,      // インコを撃ったときに減る点
+    PARROT_SIZE: 0.8,         // インコの大きさ（鳩を1として）
+    BALLOONS: true,           // 遊園地に風船を浮かべるか
+    BALLOON_PENALTY: 200,     // 風船を割ったときに減る点
+  },
+
+  // ----- 森の仕掛け：木の葉のゆれ -----
+  FOREST: {
+    TREE_COUNT: 70,           // 鳩がとまれる枝のある木の数（多いほどにぎやか。ただし重くなる）
+    LEAF_SWAY: 2.2,           // 葉のかたまりが左右にゆれる幅（3D空間での長さ）
+    LEAF_SPEED: 0.7,          // ふだんのゆれる速さ（大きいほど速い）
+    GUST_INTERVAL: [7, 12],   // 強い風が吹く間かく（秒。最小・最大）
+    GUST_TIME: 3,             // 強い風が続く時間（秒）
+    GUST_MULT: 1.8,           // 強い風のとき、ゆれ幅と速さを何倍にするか
+  },
+
+  // ----- 火山の仕掛け：噴火 -----
+  VOLCANO: {
+    ERUPT_FIRST: 12,          // 遊び始めてから最初の噴火まで（秒）
+    ERUPT_INTERVAL: [22, 30], // 次の噴火までの間かく（秒。最小・最大）
+    WARN_TIME: 2.5,           // 噴火の前の地鳴りの長さ（秒）。この間も少しゆれる
+    QUAKE_TIME: 3,            // 噴火のゆれが続く時間（秒）
+    QUAKE_POWER: 1.6,         // 噴火のゆれで照準がぶれる大きさ（度）。スコープ中は倍率で目立つ
+    ASH_TIME: 12,             // 灰で遠くがかすむ時間（秒）。だんだん晴れる
+    ASH_FOG_FAR: 70,          // 灰がいちばん濃いとき、どこまで見えるか（距離）
+    STARTLE_GOLD: false,      // 噴火で金の鳩も逃げるか（false なら金の鳩は動じない）
+  },
+
   MISSION_SAVE_KEY: 'hatoSniper_v2_missions', // ミッションの記録（星・最高点・開いているステージ）を保存する名前
   FLEE_TIME_MIN: 2,         // 驚いた鳩が飛んでいる時間の最小（秒）
   FLEE_TIME_MAX: 4,         // 驚いた鳩が飛んでいる時間の最大（秒）
@@ -881,7 +1042,11 @@ let zoneText = null;            // 「ヘッドショット！」などの表示
 let headshots = 0;              // ヘッドショットの数
 let flashTimer = 0;             // 撃ったときの光
 let titleTime = 0;              // タイトル画面でカメラをゆっくり動かすための時間
-let highScore = loadHighScore();
+let placeId = 'city';           // 今の場所（'city' 街, 'forest' 森, 'volcano' 火山）
+let placeMode = 'mission';      // 場所選択画面のあとに進む先（'mission' か 'attack'）
+let quakeX = 0, quakeY = 0;     // 火山の地震で照準がぶれている量（ラジアン）
+const highScores = {};          // 場所ごとのスコアアタックのハイスコア
+for (const id of CONFIG.PLACE_ORDER) highScores[id] = loadHighScore(id);
 
 // ----- v2で追加した状態 -----
 let mode = 'attack';            // 'attack'（スコアアタック）, 'mission'（ミッション）
@@ -891,7 +1056,9 @@ let ammoBy = {};                // 銃ごとの残り弾数 { sniper: 10, ... }
 let firing = false;             // 撃つボタンを押しっぱなしにしているか（連射銃で使う）
 let burstShots = 0, burstHit = false; // 連射の1回の押しっぱなしで撃った数・当たったか
 let misses = 0;                 // 外した回数（連射銃は、押しっぱなし1回で1羽も当たらなければ1回）
-let flyingKills = 0, goldKills = 0, flockKills = 0; // お題用の数
+let flyingKills = 0, goldKills = 0, flockKills = 0, wheelKills = 0; // お題用の数
+let parrotRespawnTimers = [];   // インコがまた出るまでのタイマー
+let penalties = 0;              // 撃ったらダメなものを撃った回数
 let cleared = false;            // お題を達成したか
 let clearTimeLeft = 0;          // お題を達成したときの残り時間（★2の判定に使う）
 let goldTimes = [];             // 金の鳩を出す予定の時刻（ゲーム開始からの秒）
@@ -905,28 +1072,34 @@ let missionData = loadMissionData();
 // =====================================================
 //  ハイスコアの読み書き（ブラウザ内の localStorage を使う）
 // =====================================================
-function loadHighScore() {
+// 保存する名前：街は今までと同じ名前（記録を引き継ぐ）。森・火山は後ろに場所の名前をつける
+function highScoreKey(pid) {
+  return pid === 'city' ? CONFIG.HIGH_SCORE_KEY : CONFIG.HIGH_SCORE_KEY + '_' + pid;
+}
+function loadHighScore(pid) {
   try {
-    const v = parseInt(localStorage.getItem(CONFIG.HIGH_SCORE_KEY), 10);
+    const v = parseInt(localStorage.getItem(highScoreKey(pid)), 10);
     return Number.isFinite(v) && v > 0 ? v : 0;
   } catch (e) {
     return 0; // 保存が使えない環境でも、ゲームは止めない
   }
 }
-function saveHighScore(v) {
+function saveHighScore(pid, v) {
   try {
-    localStorage.setItem(CONFIG.HIGH_SCORE_KEY, String(v));
+    localStorage.setItem(highScoreKey(pid), String(v));
     return true;
   } catch (e) {
     return false;
   }
 }
 
-// ミッションの記録：{ stars: [3,2,0,0,0], best: [820,1300,0,0,0], unlocked: 3 }
+// ミッションの記録：{ stars: [3,2,0,...], best: [820,1300,0,...], unlocked: 3, unlockedBy: { forest: 1, volcano: 1 } }
+//   stars・best は CONFIG.MISSIONS の順。unlocked は街の解放数（今までの記録をそのまま使う）、unlockedBy は森・火山の解放数
 // 壊れたデータが入っていても、使える形に直してから使う
 function loadMissionData() {
   const n = CONFIG.MISSIONS.length;
-  const data = { stars: new Array(n).fill(0), best: new Array(n).fill(0), unlocked: 1 };
+  const data = { stars: new Array(n).fill(0), best: new Array(n).fill(0), unlocked: 1, unlockedBy: {} };
+  for (const id of CONFIG.PLACE_ORDER) if (id !== 'city') data.unlockedBy[id] = 1;
   try {
     const raw = JSON.parse(localStorage.getItem(CONFIG.MISSION_SAVE_KEY) || 'null');
     if (raw && typeof raw === 'object') {
@@ -937,6 +1110,12 @@ function loadMissionData() {
         if (Number.isFinite(b) && b > 0) data.best[i] = Math.round(b);
       }
       if (Number.isFinite(Number(raw.unlocked))) data.unlocked = clampInt(Number(raw.unlocked), 1, n);
+      if (raw.unlockedBy && typeof raw.unlockedBy === 'object') {
+        for (const id in data.unlockedBy) {
+          const u = Number(raw.unlockedBy[id]);
+          if (Number.isFinite(u)) data.unlockedBy[id] = clampInt(u, 1, n);
+        }
+      }
     }
   } catch (e) { /* 読めなければ最初から */ }
   return data;
@@ -950,6 +1129,32 @@ function saveMissionData() {
   }
 }
 function clampInt(v, a, b) { return Math.max(a, Math.min(b, Math.round(v))); }
+
+// ----- 場所とミッションの番号の関係 -----
+// ミッション i の場所
+function placeOf(i) { return CONFIG.MISSIONS[i].place || 'city'; }
+// その場所のミッションの番号（CONFIG.MISSIONS の何番目か）の一覧
+function placeMissionIndexes(pid) {
+  const list = [];
+  CONFIG.MISSIONS.forEach((m, i) => { if ((m.place || 'city') === pid) list.push(i); });
+  return list;
+}
+// その場所で、いくつめのステージまで遊べるか
+function getUnlocked(pid) {
+  const n = placeMissionIndexes(pid).length;
+  const v = pid === 'city' ? missionData.unlocked : missionData.unlockedBy[pid];
+  return clampInt(Number(v) || 1, 1, Math.max(1, n));
+}
+function setUnlocked(pid, v) {
+  if (pid === 'city') missionData.unlocked = Math.max(missionData.unlocked, v);
+  else missionData.unlockedBy[pid] = Math.max(missionData.unlockedBy[pid] || 1, v);
+}
+// 画面に出すステージの名前（街は「ステージ3」、森は「森 2」のように）
+function stageLabel(i) {
+  const pid = placeOf(i);
+  const num = placeMissionIndexes(pid).indexOf(i) + 1;
+  return pid === 'city' ? 'ステージ' + num : CONFIG.PLACES[pid].name + ' ' + num;
+}
 
 // =====================================================
 //  効果音（音のファイルは使わず、ブラウザの音の機能 Web Audio で作る）
@@ -989,6 +1194,7 @@ function initAudio() {
 function noise(when, dur, filterType, freqFrom, freqTo, vol) {
   const src = audioCtx.createBufferSource();
   src.buffer = noiseBuffer;
+  src.loop = true; // 長い音（地鳴りなど）でも途切れないように、くり返し使う
   const filter = audioCtx.createBiquadFilter();
   filter.type = filterType;
   filter.frequency.setValueAtTime(freqFrom, when);
@@ -1065,6 +1271,43 @@ const sfx = {
     noise(t, 0.03, 'highpass', 3000, 2000, 0.3);
     tone(t, 0.06, 'sine', on ? 700 : 500, on ? 900 : 400, 0.15);
   },
+  // 撃ったらダメな物に当てた「ブブー」
+  bad() {
+    const t = audioCtx.currentTime;
+    tone(t + 0.05, 0.18, 'square', 180, 170, 0.22);
+    tone(t + 0.27, 0.3, 'square', 140, 130, 0.22);
+  },
+  // 風船が割れる「パン」
+  pop() {
+    const t = audioCtx.currentTime;
+    noise(t, 0.12, 'highpass', 2500, 1200, 0.7);
+    tone(t + 0.15, 0.3, 'square', 180, 130, 0.18);
+  },
+  // ジェットコースター「ガタガタ…ゴォー」
+  coaster() {
+    const t = audioCtx.currentTime;
+    for (let i = 0; i < 22; i++) noise(t + i * 0.16, 0.06, 'bandpass', 1300, 900, 0.1);
+    noise(t + 0.5, 3.2, 'lowpass', 700, 200, 0.22);
+  },
+  // 森の強い風「ヒュオォー」
+  wind() {
+    const t = audioCtx.currentTime;
+    noise(t, 2.6, 'bandpass', 350, 900, 0.22);
+    noise(t + 0.4, 2.2, 'bandpass', 700, 400, 0.16);
+  },
+  // 火山の地鳴り「ゴゴゴ…」
+  rumble() {
+    const t = audioCtx.currentTime;
+    tone(t, 2.6, 'sine', 42, 34, 0.5);
+    noise(t, 2.6, 'lowpass', 160, 90, 0.8);
+  },
+  // 噴火「ドドーン」
+  erupt() {
+    const t = audioCtx.currentTime;
+    tone(t, 1.4, 'sine', 75, 24, 1.0);
+    noise(t, 2.8, 'lowpass', 1000, 60, 1.0);
+    noise(t + 0.15, 3.2, 'lowpass', 320, 50, 0.6);
+  },
   // 結果画面の「ジャーン」（ハイスコアなら少し華やか）
   finish(isNew) {
     const t = audioCtx.currentTime;
@@ -1106,7 +1349,7 @@ renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 0.85;
 
 const scene = new THREE.Scene();
-scene.background = makeSkyTexture();
+scene.background = makeSkyTexture(['#5fb4ea', '#a9dbf4', '#e4f4fb']);
 scene.fog = new THREE.Fog(new THREE.Color('#d6ecf7').convertSRGBToLinear(), 100, 330); // 遠くほど白くかすむ（空気の厚み）
 
 // カメラ＝スナイパーの目。高い場所から街を見下ろしている
@@ -1270,7 +1513,8 @@ const RIFLE_HIP = { pos: new THREE.Vector3(0.17, -0.12, -0.5), rot: new THREE.Eu
 const RIFLE_ADS = { pos: new THREE.Vector3(0, -0.005, -0.36), rot: new THREE.Euler(0, 0, 0) };
 
 // 光：空からのやわらかい光＋太陽の光（影をつくる）
-scene.add(new THREE.HemisphereLight(0xffffff, 0xb7a27c, 0.55));
+const hemi = new THREE.HemisphereLight(0xffffff, 0xb7a27c, 0.55); // 場所ごとに色と強さを変える
+scene.add(hemi);
 const sun = new THREE.DirectionalLight(0xfff1d6, 0.65);
 sun.position.set(60, 90, 30);
 sun.target.position.set(0, 0, -10);
@@ -1285,7 +1529,8 @@ sun.shadow.camera.far = 400;
 sun.shadow.bias = -0.0008;
 scene.add(sun, sun.target);
 
-// 空に見える太陽（光の方向に、ぼんやり光る丸を置く）
+// 空に見える太陽（光の方向に、ぼんやり光る丸を置く）。場所によって明るさを変えるので外に出しておく
+let sunSprite = null;
 {
   const c = document.createElement('canvas');
   c.width = c.height = 128;
@@ -1298,7 +1543,7 @@ scene.add(sun, sun.target);
   g.fillStyle = grad;
   g.fillRect(0, 0, 128, 128);
   const sunTex = new THREE.CanvasTexture(c);
-  const sunSprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: sunTex, fog: false, depthWrite: false, transparent: true }));
+  sunSprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: sunTex, fog: false, depthWrite: false, transparent: true }));
   const dir = sun.position.clone().sub(sun.target.position).normalize();
   sunSprite.position.copy(CAM_POS).addScaledVector(dir, 600);
   sunSprite.scale.set(140, 140, 1);
@@ -1306,14 +1551,15 @@ scene.add(sun, sun.target);
 }
 
 // 空のグラデーション（絵を作って背景に貼る）
-function makeSkyTexture() {
+// colors：上・まん中・下の色（場所ごとに CONFIG.PLACES の sky で決める）
+function makeSkyTexture(colors) {
   const c = document.createElement('canvas');
   c.width = 4; c.height = 256;
   const g = c.getContext('2d');
   const grad = g.createLinearGradient(0, 0, 0, 256);
-  grad.addColorStop(0, '#5fb4ea');
-  grad.addColorStop(0.6, '#a9dbf4');
-  grad.addColorStop(1, '#e4f4fb');
+  grad.addColorStop(0, colors[0]);
+  grad.addColorStop(0.6, colors[1]);
+  grad.addColorStop(1, colors[2]);
   g.fillStyle = grad;
   g.fillRect(0, 0, 4, 256);
   const tex = new THREE.CanvasTexture(c);
@@ -1332,6 +1578,9 @@ function mat(color, extra) {
   return matCache[key];
 }
 
+// 舞台（場所）を作るときに、物を入れる入れ物。場所ごとに別のグループにして、切り替えられるようにする
+let stageRoot = scene;
+
 // 箱の形をつくって舞台に置く便利な関数
 function addBox(w, h, d, color, x, y, z, opts) {
   const material = (Array.isArray(color) || typeof color === 'object') ? color : mat(color);
@@ -1339,7 +1588,7 @@ function addBox(w, h, d, color, x, y, z, opts) {
   m.position.set(x, y, z);
   m.castShadow = !(opts && opts.noShadow);
   m.receiveShadow = true;
-  scene.add(m);
+  stageRoot.add(m);
   return m;
 }
 
@@ -1510,7 +1759,7 @@ function addFillerBuilding(cx, cz, sx, sz, floors) {
   setBoxRepeat(geom, Math.max(1, Math.round(sx / 9.6)), Math.max(1, Math.round(sz / 9.6)));
   const b = new THREE.Mesh(geom, [wallMat, wallMat, fillerRoofMat, fillerRoofMat, wallMat, wallMat]);
   b.position.set(cx, h / 2, cz);
-  scene.add(b);
+  stageRoot.add(b);
 }
 
 function addBuilding(cx, cz, sx, sz, floors, face, near) {
@@ -1529,7 +1778,7 @@ function addBuilding(cx, cz, sx, sz, floors, face, near) {
   b.position.set(cx, h / 2, cz);
   b.castShadow = near;
   b.receiveShadow = true;
-  scene.add(b);
+  stageRoot.add(b);
   collidables.push(b);
 
   // 正面（カメラ側）の向きと位置
@@ -1555,7 +1804,7 @@ function addBuilding(cx, cz, sx, sz, floors, face, near) {
       const tank = new THREE.Mesh(new THREE.CylinderGeometry(1.4, 1.4, 2.6, 12), mat('#aeb8c4'));
       tank.position.set(cx - nx * sx * 0.2 + tx * rand(-2, 2), h + 2.6, cz - nz * sz * 0.2 + tz * rand(-2, 2));
       tank.castShadow = true;
-      scene.add(tank);
+      stageRoot.add(tank);
       addBox(0.2, 1.3, 0.2, '#6f7782', tank.position.x - 1, h + 0.65, tank.position.z);
       addBox(0.2, 1.3, 0.2, '#6f7782', tank.position.x + 1, h + 0.65, tank.position.z);
     }
@@ -1600,7 +1849,7 @@ function addTree(x, z, size) {
   const leaf = new THREE.Mesh(new THREE.IcosahedronGeometry(rand(2.2, 3) * size, 0), mat('#6fbf73', { flatShading: true }));
   leaf.position.set(x, 4.6 * size, z);
   leaf.castShadow = true;
-  scene.add(leaf);
+  stageRoot.add(leaf);
   collidables.push(leaf);
 }
 
@@ -1679,6 +1928,35 @@ function getGroundMaterial(kind) {
       g.lineTo(x + rand(-1, 1), y - rand(2, 4));
       g.stroke();
     }
+  } else if (kind === 'moss') {
+    // 森の地面（こけと落ち葉）
+    g.fillStyle = '#4f6b3a';
+    g.fillRect(0, 0, 256, 256);
+    for (let i = 0; i < 50; i++) {
+      g.fillStyle = Math.random() < 0.5 ? 'rgba(110,140,70,0.25)' : 'rgba(60,45,25,0.25)';
+      g.beginPath();
+      g.arc(Math.random() * 256, Math.random() * 256, rand(8, 30), 0, Math.PI * 2);
+      g.fill();
+    }
+    speckle(3000, 'rgba(170,140,70,0.3)', 'rgba(30,40,20,0.3)', 2.5); // 落ち葉と影
+  } else if (kind === 'rock') {
+    // 火山の地面（黒っぽい岩とひび）
+    g.fillStyle = '#4a403b';
+    g.fillRect(0, 0, 256, 256);
+    for (let i = 0; i < 45; i++) {
+      g.fillStyle = Math.random() < 0.5 ? 'rgba(120,100,90,0.22)' : 'rgba(20,15,15,0.28)';
+      g.beginPath();
+      g.arc(Math.random() * 256, Math.random() * 256, rand(6, 26), 0, Math.PI * 2);
+      g.fill();
+    }
+    g.strokeStyle = 'rgba(15,10,10,0.5)';
+    for (let i = 0; i < 14; i++) {             // ひび
+      let x = Math.random() * 256, y = Math.random() * 256;
+      g.beginPath(); g.moveTo(x, y);
+      for (let k = 0; k < 5; k++) { x += rand(-18, 18); y += rand(-18, 18); g.lineTo(x, y); }
+      g.stroke();
+    }
+    speckle(3500, 'rgba(255,255,255,0.06)', 'rgba(0,0,0,0.12)', 2);
   } else {
     // 公園の土の道（小石まじり）
     g.fillStyle = '#d2bf98';
@@ -1698,7 +1976,7 @@ function scalePlaneUV(geom, w, d, size) {
   for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * w / size, uv.getY(i) * d / size);
   uv.needsUpdate = true;
 }
-const GROUND_TILE = { paving: 6, concrete: 6, grass: 10, path: 6 };
+const GROUND_TILE = { paving: 6, concrete: 6, grass: 10, path: 6, moss: 10, rock: 8 };
 
 // 地面に貼る平らな面。color に 'paving' などの名前を入れると、質感つきになる
 // （芝生の色 '#7fb069' と道の色 '#d9c7a0' は、自動で質感つきに置きかえる）
@@ -1716,7 +1994,7 @@ function addPatch(w, d, color, x, z, y) {
   m.rotation.x = -Math.PI / 2;
   m.position.set(x, y || 0.02, z);
   m.receiveShadow = true;
-  scene.add(m);
+  stageRoot.add(m);
   return m;
 }
 
@@ -1737,7 +2015,7 @@ function buildCity() {
   const ground = new THREE.Mesh(groundGeo, getGroundMaterial('concrete'));
   ground.rotation.x = -Math.PI / 2;
   ground.receiveShadow = true;
-  scene.add(ground);
+  stageRoot.add(ground);
   collidables.push(ground);
 
   // ----- 遠くの景色（ぐるっと一周）-----
@@ -1747,7 +2025,7 @@ function buildCity() {
     const r = rand(60, 110);
     const hill = new THREE.Mesh(new THREE.ConeGeometry(r, rand(40, 80), 7), mat('#8fbf9a', { flatShading: true }));
     hill.position.set(Math.sin(a) * 340, 15, Math.cos(a) * 340);
-    scene.add(hill);
+    stageRoot.add(hill);
   }
   // 遠くのビル群（鳩はとまらない。霧で青白く見える）
   for (let i = 0; i < 150; i++) {
@@ -1769,7 +2047,7 @@ function buildCity() {
     const a = rand(0, Math.PI * 2);
     cg.position.set(Math.sin(a) * rand(260, 340), rand(70, 120), Math.cos(a) * rand(260, 340));
     cg.rotation.y = a;
-    scene.add(cg);
+    stageRoot.add(cg);
   }
 
   // ----- 自分が立っている見はり台（細い塔。足もとが景色をかくさないように小さくする）-----
@@ -1893,7 +2171,7 @@ function buildCity() {
     if (alongX) car.position.set(cx, 0, lane);
     else { car.position.set(lane, 0, cx); car.rotation.y = Math.PI / 2; }
     if (Math.random() < 0.5) car.rotation.y += Math.PI;
-    scene.add(car);
+    stageRoot.add(car);
     collidables.push(bodyMesh, cabin);
   };
   for (let cx = -90; cx < 90; cx += rand(9, 20)) addCar(cx, Math.random() < 0.5 ? -45.6 : -48.4, true);
@@ -1924,7 +2202,7 @@ function buildCity() {
         p.y -= sag * 4 * t * (1 - t);
         pts.push(p);
       }
-      scene.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), wireMat));
+      stageRoot.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), wireMat));
       // 鳩がとまる線（両はしを少し切りつめ、たるみも合わせる）
       const pa = a.clone().lerp(b, 0.06), pb = a.clone().lerp(b, 0.94);
       pa.y -= sag * 4 * 0.06 * 0.94;
@@ -1947,19 +2225,19 @@ function buildCity() {
   const fBase = new THREE.Mesh(new THREE.CylinderGeometry(4.2, 4.4, 0.7, 24), mat('#c9c2b4'));
   fBase.position.set(0, 0.35, -27);
   fBase.receiveShadow = true;
-  scene.add(fBase);
+  stageRoot.add(fBase);
   collidables.push(fBase);
   const water = new THREE.Mesh(new THREE.CircleGeometry(3.8, 24), mat('#6fb3d9'));
   water.rotation.x = -Math.PI / 2;
   water.position.set(0, 0.72, -27);
-  scene.add(water);
+  stageRoot.add(water);
   const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.5, 2.4, 12), mat('#c9c2b4'));
   pillar.position.set(0, 1.5, -27);
-  scene.add(pillar);
+  stageRoot.add(pillar);
   const bowl = new THREE.Mesh(new THREE.CylinderGeometry(1.4, 0.6, 0.5, 16), mat('#c9c2b4'));
   bowl.position.set(0, 2.8, -27);
   bowl.castShadow = true;
-  scene.add(bowl);
+  stageRoot.add(bowl);
   collidables.push(bowl);
   addPerch('bench', new THREE.Vector3(-3.9, 0.7, -27.6), new THREE.Vector3(3.9, 0.7, -27.6)); // 噴水のふち
   for (const fx of [-24, 24]) addFlowerBed(fx, -15.5, 8);
@@ -1983,12 +2261,12 @@ function buildCity() {
   const rim = new THREE.Mesh(new THREE.CylinderGeometry(10, 10.4, 0.4, 32), mat('#b9b1a2'));
   rim.position.set(38, 0.2, 44);
   rim.receiveShadow = true;
-  scene.add(rim);
+  stageRoot.add(rim);
   collidables.push(rim);
   const pond = new THREE.Mesh(new THREE.CircleGeometry(9.3, 32), mat('#5ea4cf'));
   pond.rotation.x = -Math.PI / 2;
   pond.position.set(38, 0.42, 44);
-  scene.add(pond);
+  stageRoot.add(pond);
   addPerch('bench', new THREE.Vector3(30, 0.4, 37), new THREE.Vector3(46, 0.4, 37)); // 池のふち
   // 遊具（すべり台とブランコ）
   addBox(1.6, 3, 1.6, '#e85d4a', -36, 1.5, 44);                 // すべり台の台
@@ -2012,6 +2290,944 @@ function buildCity() {
   for (const gz of [41, 48, 58, 66]) {
     addPerch('ground', new THREE.Vector3(-80, 0, gz), new THREE.Vector3(80, 0, gz));
   }
+}
+
+// =====================================================
+//  森をつくる（木・枝・ゆれる葉・倒木・切り株と、鳩がとまれる場所）
+// =====================================================
+let forestParts = null;   // 森の仕掛けで動かす物（ゆれる葉のかたまり）
+
+// 森の葉の材質（色ちがいを3つ。弾が当たると緑の葉が散る）
+const leafMats = ['#4f8f45', '#5fa052', '#3f7a3a'].map((c) => mat(c, { flatShading: true }));
+const leafGeo = new THREE.IcosahedronGeometry(1, 0);
+
+// 葉のかたまりを1つ置く（r：大きさ）。弾が当たる物に入れ、当たったら葉が散るしるしをつける
+function addLeafClump(x, y, z, r, castShadow) {
+  const m = new THREE.Mesh(leafGeo, leafMats[Math.floor(Math.random() * leafMats.length)]);
+  m.position.set(x, y, z);
+  m.scale.set(r, r * rand(0.75, 0.95), r);
+  m.rotation.set(rand(0, 3), rand(0, 3), rand(0, 3));
+  m.castShadow = !!castShadow;
+  m.userData.puff = 0x6fae52;   // 外れたときのけむりの色（緑）
+  m.userData.leaf = true;       // 当たったら葉っぱが散る
+  stageRoot.add(m);
+  collidables.push(m);
+  return m;
+}
+
+// 遠くの針葉樹（鳩はとまらない）。数が多いので、同じ形をまとめて描く InstancedMesh（1回でたくさん描く仕組み）を使う
+function addDistantPines(count, rMin, rMax, color) {
+  const geo = new THREE.ConeGeometry(4, 16, 6);
+  const im = new THREE.InstancedMesh(geo, mat(color, { flatShading: true }), count);
+  const dummy = new THREE.Object3D();
+  for (let i = 0; i < count; i++) {
+    const a = rand(0, Math.PI * 2), r = rand(rMin, rMax), s = rand(0.9, 1.8);
+    dummy.position.set(CAM_POS.x + Math.sin(a) * r, 8 * s, CAM_POS.z + Math.cos(a) * r);
+    dummy.scale.set(s, s, s);
+    dummy.rotation.y = rand(0, Math.PI);
+    dummy.updateMatrix();
+    im.setMatrixAt(i, dummy.matrix);
+  }
+  stageRoot.add(im);
+}
+
+// 遠くの山（霧でかすむ）。色を変えて、どの場所でも使う
+function addFarHills(color, hMin, hMax) {
+  for (let i = 0; i < 24; i++) {
+    const a = (i / 24) * Math.PI * 2 + rand(-0.1, 0.1);
+    const r = rand(60, 110);
+    const hill = new THREE.Mesh(new THREE.ConeGeometry(r, rand(hMin, hMax), 7), mat(color, { flatShading: true }));
+    hill.position.set(Math.sin(a) * 340, 15, Math.cos(a) * 340);
+    stageRoot.add(hill);
+  }
+}
+
+// 雲（霧の影響を受けない白い玉の集まり）。color で色を変えられる（火山は灰色）
+function addClouds(count, color, emissive) {
+  const cloudMat = new THREE.MeshLambertMaterial({ color, fog: false, emissive });
+  for (let i = 0; i < count; i++) {
+    const cg = new THREE.Group();
+    for (let j = 0; j < 4; j++) {
+      const s = new THREE.Mesh(new THREE.SphereGeometry(rand(8, 14), 10, 8), cloudMat);
+      s.position.set(j * 10 - 15, rand(-2, 3), rand(-3, 3));
+      s.scale.y = 0.6;
+      cg.add(s);
+    }
+    const a = rand(0, Math.PI * 2);
+    cg.position.set(Math.sin(a) * rand(260, 340), rand(70, 120), Math.cos(a) * rand(260, 340));
+    cg.rotation.y = a;
+    stageRoot.add(cg);
+  }
+}
+
+// 地面いちめんの板（kind：'moss' 森のこけ, 'rock' 火山の岩 など）
+function addBaseGround(kind) {
+  const geo = new THREE.PlaneGeometry(1000, 1000);
+  scalePlaneUV(geo, 1000, 1000, GROUND_TILE[kind]);
+  const ground = new THREE.Mesh(geo, getGroundMaterial(kind));
+  ground.rotation.x = -Math.PI / 2;
+  ground.receiveShadow = true;
+  stageRoot.add(ground);
+  collidables.push(ground);
+}
+
+// 横に長い棒（枝・倒木）を、a から b まで置く
+function addBeam(a, b, thick, color) {
+  const len = a.distanceTo(b);
+  const m = new THREE.Mesh(new THREE.BoxGeometry(len, thick, thick), mat(color));
+  m.position.copy(a).add(b).multiplyScalar(0.5);
+  m.rotation.y = Math.atan2(-(b.z - a.z), b.x - a.x);
+  m.rotation.z = Math.atan2(b.y - a.y, Math.hypot(b.x - a.x, b.z - a.z));
+  m.castShadow = true;
+  m.receiveShadow = true;
+  stageRoot.add(m);
+  collidables.push(m);
+  return m;
+}
+
+// 鳩がとまれる枝のある広葉樹を1本植える
+//   手前（カメラ側）に、風でゆれる葉のかたまりを置く。これが鳩を隠したり見せたりする
+function addForestTree(x, z) {
+  const toCam = new THREE.Vector3(CAM_POS.x - x, 0, CAM_POS.z - z).normalize(); // 木からカメラへの向き
+  const lat = new THREE.Vector3(-toCam.z, 0, toCam.x);                         // カメラから見て左右の向き
+  const dist = Math.hypot(CAM_POS.x - x, CAM_POS.z - z);
+  const H = rand(13, 19) + dist * 0.04;                                         // 遠い木ほど少し高く
+  // 幹
+  const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.8, H, 7), mat('#6b4a32'));
+  trunk.position.set(x, H / 2, z);
+  trunk.castShadow = true;
+  trunk.receiveShadow = true;
+  stageRoot.add(trunk);
+  collidables.push(trunk);
+  // 上の大きな葉（動かない）
+  addLeafClump(x, H + 0.5, z, rand(3.6, 4.6), true);
+  addLeafClump(x + lat.x * 2.6, H - 1.2, z + lat.z * 2.6, rand(2.4, 3.2), true);
+  addLeafClump(x - lat.x * 2.6, H - 1.0, z - lat.z * 2.6, rand(2.4, 3.2), true);
+  // 枝（鳩がとまる）。1〜2本、左右どちらかへ横にのびる
+  const nBranch = Math.random() < 0.45 ? 2 : 1;
+  const firstSide = Math.random() < 0.5 ? 1 : -1;
+  for (let k = 0; k < nBranch; k++) {
+    const side = k === 0 ? firstSide : -firstSide;
+    const y = k === 0 ? rand(H * 0.45, H * 0.62) : rand(H * 0.66, H * 0.78);
+    const L = rand(3.8, 5.2);
+    const a = new THREE.Vector3(x, y, z).addScaledVector(toCam, 0.5).addScaledVector(lat, side * 0.5);
+    const b = a.clone().addScaledVector(lat, side * L);
+    b.y += rand(0.2, 0.6);   // 少し上向きにのびる
+    addBeam(a, b, 0.38, '#6b4a32');
+    // 鳩がとまる線（枝の上）
+    const pa = a.clone().lerp(b, 0.22), pb = a.clone().lerp(b, 0.95);
+    pa.y += 0.19; pb.y += 0.19;
+    addPerch('branch', pa, pb);
+    // 枝の手前でゆれる葉のかたまり（ふだんは枝の一部を隠し、ゆれると見える）
+    const mid = a.clone().lerp(b, 0.6);
+    const r = rand(1.5, 2.0);
+    const base = mid.clone().addScaledVector(toCam, rand(2.2, 3.0)).addScaledVector(lat, rand(-1.4, 1.4));
+    base.y += rand(0.2, 0.9);
+    const clump = addLeafClump(base.x, base.y, base.z, r, false);
+    clump.userData.sway = true;   // ゆれる葉（鳩を置く場所を決めるときの「隠れているか」の判定には使わない）
+    forestParts.clumps.push({
+      mesh: clump, base, dir: lat.clone(),
+      phase: rand(0, Math.PI * 2), freq: rand(0.8, 1.25), amp: rand(0.85, 1.15),
+    });
+  }
+}
+
+// 針葉樹（とがった木）。鳩はとまらないが、弾は止まる
+function addForestPine(x, z) {
+  const H = rand(16, 24);
+  const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.6, H * 0.5, 6), mat('#5a3e2b'));
+  trunk.position.set(x, H * 0.25, z);
+  stageRoot.add(trunk);
+  collidables.push(trunk);
+  for (let i = 0; i < 3; i++) {
+    const r = (3.6 - i * 0.9) * rand(0.9, 1.1);
+    const cone = new THREE.Mesh(new THREE.ConeGeometry(r, H * 0.42, 7), mat('#2f6b3d', { flatShading: true }));
+    cone.position.set(x, H * (0.38 + i * 0.22), z);
+    cone.castShadow = true;
+    cone.userData.puff = 0x4f8a52;
+    cone.userData.leaf = true;
+    stageRoot.add(cone);
+    collidables.push(cone);
+  }
+}
+
+function buildForest() {
+  forestParts = { clumps: [], windT: 0, gust: 0, gustTimer: 0, gustLeft: 0 };
+  addBaseGround('moss');
+
+  // ----- 遠くの景色（山・針葉樹の森・雲）-----
+  addFarHills('#5f8f6a', 50, 90);
+  addDistantPines(260, 120, 230, '#3d6e4c');
+  addClouds(18, 0xffffff, 0x666666);
+
+  // ----- 自分が立っている見はり台（木のやぐら）-----
+  addBox(6, 15, 6, '#7a5a3c', 0, 7.5, 10, { noShadow: true });
+  addBox(6.4, 0.3, 6.4, '#5e4630', 0, 15.15, 10, { noShadow: true });
+
+  // ----- 開けた草地（前と後ろ）と小道。鳩が歩く -----
+  const clearings = [
+    { x0: -38, x1: 38, z0: -50, z1: -14 },   // 前の草地
+    { x0: -32, x1: 32, z0: 32, z1: 58 },     // 後ろの草地
+  ];
+  addPatch(76, 36, 'grass', 0, -32, 0.02);
+  addPatch(64, 26, 'grass', 0, 45, 0.02);
+  addPatch(3, 160, 'path', 0, -20, 0.03);    // 前後にのびる小道
+  addPatch(160, 3, 'path', 0, -32, 0.03);    // 草地を横切る小道
+  // 小川（見た目だけ）
+  addPatch(400, 5, '#4f8fb0', 0, 24, 0.025);
+  for (const gz of [-20, -27, -36, -44]) addPerch('ground', new THREE.Vector3(-34, 0, gz), new THREE.Vector3(34, 0, gz));
+  for (const gz of [36, 44, 52]) addPerch('ground', new THREE.Vector3(-28, 0, gz), new THREE.Vector3(28, 0, gz));
+
+  // 草地や小川の上、見はり台から草地までのあいだには木を植えない（正面の見通しをよくする）
+  const noTree = [
+    { x0: -38, x1: 38, z0: -50, z1: 0 },
+    { x0: -32, x1: 32, z0: 20, z1: 58 },
+  ];
+  const inClearing = (x, z, m) => noTree.some((c) => x > c.x0 - m && x < c.x1 + m && z > c.z0 - m && z < c.z1 + m)
+    || Math.abs(z - 24) < 4 + m;
+
+  // ----- 鳩がとまれる木（カメラのまわり、ぐるっと一周）-----
+  const placed = [];
+  let made = 0;
+  for (let tries = 0; tries < 2000 && made < CONFIG.FOREST.TREE_COUNT; tries++) {
+    const a = rand(0, Math.PI * 2);
+    const r = 20 + Math.pow(Math.random(), 0.8) * 72;   // 20〜92 の距離
+    const x = CAM_POS.x + Math.sin(a) * r, z = CAM_POS.z - Math.cos(a) * r;
+    if (inClearing(x, z, 3)) continue;
+    if (placed.some((p) => Math.hypot(p.x - x, p.z - z) < 8.5)) continue;
+    placed.push({ x, z });
+    addForestTree(x, z);
+    made++;
+  }
+  // すき間に針葉樹（鳩はとまらない）
+  for (let tries = 0, n = 0; tries < 1500 && n < 55; tries++) {
+    const a = rand(0, Math.PI * 2), r = rand(24, 110);
+    const x = CAM_POS.x + Math.sin(a) * r, z = CAM_POS.z - Math.cos(a) * r;
+    if (inClearing(x, z, 2)) continue;
+    if (placed.some((p) => Math.hypot(p.x - x, p.z - z) < 7)) continue;
+    placed.push({ x, z });
+    addForestPine(x, z);
+    n++;
+  }
+  // 草地のまわりの低い木（多面体の葉）
+  for (let i = 0; i < 14; i++) {
+    const side = Math.random() < 0.5 ? -1 : 1;
+    addTree(side * rand(40, 48), rand(-48, -16), rand(0.9, 1.2));
+  }
+
+  // ----- 倒木（上を鳩が歩ける）と切り株（鳩がとまる）-----
+  for (const [x, z, len, ang] of [[-20, -40, 9, 0.2], [18, -24, 8, -0.3], [-14, 50, 8, 0.1], [16, 40, 7, -0.2], [26, -46, 7, 0.4]]) {
+    const a = new THREE.Vector3(x - Math.cos(ang) * len / 2, 0.6, z + Math.sin(ang) * len / 2);
+    const b = new THREE.Vector3(x + Math.cos(ang) * len / 2, 0.6, z - Math.sin(ang) * len / 2);
+    addBeam(a, b, 1.2, '#7a5a3c');
+    addPerch('roof', a.clone().lerp(b, 0.08).setY(1.2), b.clone().lerp(a, 0.08).setY(1.2));
+  }
+  for (const [x, z] of [[-8, -22], [10, -38], [-28, -26], [30, -32], [-6, 40], [22, 54], [-24, 38]]) {
+    const st = new THREE.Mesh(new THREE.CylinderGeometry(1.2, 1.4, 1.2, 10), mat('#8a6a48'));
+    st.position.set(x, 0.6, z);
+    st.castShadow = true;
+    st.receiveShadow = true;
+    stageRoot.add(st);
+    collidables.push(st);
+    addPerch('bench', new THREE.Vector3(x - 1, 1.22, z), new THREE.Vector3(x + 1, 1.22, z));
+  }
+  // 岩（見た目と、弾が止まる所）
+  for (let i = 0; i < 10; i++) {
+    const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(rand(0.8, 1.8), 0), mat('#8c8a80', { flatShading: true }));
+    const a = rand(0, Math.PI * 2), r = rand(25, 70);
+    rock.position.set(Math.sin(a) * r, 0.4, CAM_POS.z - Math.cos(a) * r);
+    rock.castShadow = true;
+    stageRoot.add(rock);
+    collidables.push(rock);
+  }
+}
+
+// 森の仕掛け：葉のかたまりを左右にゆらす。ときどき強い風が吹いて大きくゆれる
+//   playing：ゲーム中か（タイトル画面では、強い風は吹かせない）
+function updateForest(dt, playing) {
+  const F = CONFIG.FOREST, fp = forestParts;
+  if (!fp) return;
+  if (playing) {
+    fp.gustTimer -= dt;
+    if (fp.gustTimer <= 0) {
+      fp.gustTimer = rand(F.GUST_INTERVAL[0], F.GUST_INTERVAL[1]) + F.GUST_TIME;
+      fp.gustLeft = F.GUST_TIME;
+      play('wind');
+    }
+  }
+  if (fp.gustLeft > 0) fp.gustLeft -= dt;
+  // 風の強さ（0＝ふだん、1＝強い風）。急に変わらないよう、なめらかに近づける
+  const target = fp.gustLeft > 0 ? 1 : 0;
+  fp.gust += (target - fp.gust) * Math.min(1, dt * 2.5);
+  const mult = 1 + fp.gust * (F.GUST_MULT - 1);
+  fp.windT += dt * F.LEAF_SPEED * mult;
+  for (const c of fp.clumps) {
+    const s = Math.sin(fp.windT * c.freq * 2 + c.phase);
+    const off = s * F.LEAF_SWAY * c.amp * mult;
+    c.mesh.position.copy(c.base).addScaledVector(c.dir, off);
+    c.mesh.position.y += Math.abs(s) * 0.25 * mult;   // ゆれると少し持ち上がる
+  }
+}
+
+// 葉に弾が当たったときの、葉っぱのかけら（羽と同じ動きで、緑色）
+const leafBitMats = ['#5fa052', '#4f8f45', '#8cbf5a'].map((c) => {
+  const m = mat(c).clone();
+  m.side = THREE.DoubleSide;
+  return m;
+});
+function addLeafBits(pos) {
+  for (let i = 0; i < 10; i++) {
+    const mesh = new THREE.Mesh(featherGeo, leafBitMats[i % leafBitMats.length]);
+    mesh.position.copy(pos);
+    const size = rand(0.6, 1.0);
+    mesh.scale.setScalar(size);
+    scene.add(mesh);
+    feathers.push({
+      mesh, size, life: rand(1.2, 2.0),
+      vel: new THREE.Vector3(rand(-3, 3), rand(0.5, 3), rand(-3, 3)),
+      spin: new THREE.Vector3(rand(-6, 6), rand(-6, 6), rand(-6, 6)),
+    });
+  }
+}
+
+// =====================================================
+//  火山をつくる（大きな火山・溶岩・岩・枯れ木・石の壁と、鳩がとまれる場所）
+// =====================================================
+let volcanoParts = null;   // 火山の仕掛けで動かす物（火口の光・けむり・噴石）
+// 光る物の色（色の見え方をそろえるため、変換してから使う）
+function hotColor(hex) { return new THREE.Color(hex).convertSRGBToLinear(); }
+const VOLCANO_POS = new THREE.Vector3(0, 0, -290);   // 火山のふもとのまん中
+const VOLCANO_H = 78;                                // 火山の高さ（ふつうの見え方で火口が画面に入る高さ）
+
+function buildVolcano() {
+  volcanoParts = {
+    crater: new THREE.Vector3(VOLCANO_POS.x, VOLCANO_H, VOLCANO_POS.z),
+    glowMat: null, lavaMat: null, smoke: [], bombs: [],
+    timer: 0, phase: 'idle', phaseLeft: 0, ash: 0, quake: 0, t: 0,
+  };
+  const vp = volcanoParts;
+  addBaseGround('rock');
+
+  // ----- 大きな火山（正面の奥）-----
+  const cone = new THREE.Mesh(new THREE.CylinderGeometry(17, 118, VOLCANO_H, 22, 4), mat('#3a2f2b', { flatShading: true }));
+  cone.position.set(VOLCANO_POS.x, VOLCANO_H / 2, VOLCANO_POS.z);
+  stageRoot.add(cone);
+  collidables.push(cone);
+  // 火口の光（噴火のときに明るくなる）。霧でかすまないようにする
+  // toneMapped: false は、明るさの自動調整をかけず、あざやかな色のまま出す設定
+  vp.glowMat = new THREE.MeshBasicMaterial({ color: hotColor('#ff6a1a'), fog: false, toneMapped: false });
+  const glow = new THREE.Mesh(new THREE.CircleGeometry(15.5, 22), vp.glowMat);
+  glow.rotation.x = -Math.PI / 2;
+  glow.position.set(VOLCANO_POS.x, VOLCANO_H + 0.3, VOLCANO_POS.z);
+  stageRoot.add(glow);
+  // 山はだを流れる溶岩（光る帯）
+  vp.lavaMat = new THREE.MeshBasicMaterial({ color: hotColor('#ff5a12'), toneMapped: false });
+  for (const ang of [-0.35, -0.05, 0.28]) {
+    // 火口から山の途中まで流れる
+    const top = new THREE.Vector3(VOLCANO_POS.x + Math.sin(ang) * 16.5, VOLCANO_H - 1, VOLCANO_POS.z + Math.cos(ang) * 16.5);
+    const bottom = new THREE.Vector3(VOLCANO_POS.x + Math.sin(ang) * 80, VOLCANO_H * 0.38, VOLCANO_POS.z + Math.cos(ang) * 80);
+    const len = top.distanceTo(bottom);
+    const lava = new THREE.Mesh(new THREE.BoxGeometry(rand(2, 3.2), 0.8, len), vp.lavaMat);
+    const outward = new THREE.Vector3(Math.sin(ang), 0.9, Math.cos(ang)).normalize();
+    lava.position.copy(top).add(bottom).multiplyScalar(0.5).addScaledVector(outward, 0.8);
+    lava.lookAt(top);
+    stageRoot.add(lava);
+  }
+  // 火口から立ちのぼるけむり（灰色の玉。ゆっくり上がって、また下からくり返す）
+  const smokeMat = new THREE.MeshLambertMaterial({ color: 0x6b625e, transparent: true, opacity: 0.85, fog: false, depthWrite: false });
+  for (let i = 0; i < 12; i++) {
+    const s = new THREE.Mesh(new THREE.SphereGeometry(1, 10, 8), smokeMat);
+    s.userData.k = i / 12;                 // 0〜1：けむりの柱のどの高さにいるか
+    s.userData.dx = rand(-6, 6);
+    s.userData.dz = rand(-6, 6);
+    stageRoot.add(s);
+    vp.smoke.push(s);
+  }
+  // 噴石（噴火のときだけ飛ぶ、光る石）
+  const bombMat = new THREE.MeshBasicMaterial({ color: hotColor('#ff8a30'), fog: false, toneMapped: false });
+  for (let i = 0; i < 16; i++) {
+    const b = new THREE.Mesh(new THREE.DodecahedronGeometry(rand(1.5, 3), 0), bombMat);
+    b.visible = false;
+    stageRoot.add(b);
+    vp.bombs.push({ mesh: b, vel: new THREE.Vector3(), life: 0 });
+  }
+
+  // ----- 遠くの景色（暗い山・灰色の雲）-----
+  addFarHills('#4a3a36', 50, 100);
+  addClouds(14, 0x8a817c, 0x333333);
+
+  // ----- 自分が立っている見はり台（岩の塔）-----
+  addBox(6, 15, 6, '#5a4c46', 0, 7.5, 10, { noShadow: true });
+  addBox(6.4, 0.3, 6.4, '#433833', 0, 15.15, 10, { noShadow: true });
+
+  // ----- 溶岩の池（見た目だけ。光る）-----
+  const pools = [[-30, -60, 7], [34, -52, 6], [-42, 46, 6], [46, 30, 5]];
+  for (const [x, z, r] of pools) {
+    const rim = new THREE.Mesh(new THREE.CylinderGeometry(r + 0.8, r + 1.2, 0.5, 18), mat('#2c2320'));
+    rim.position.set(x, 0.25, z);
+    rim.receiveShadow = true;
+    stageRoot.add(rim);
+    collidables.push(rim);
+    const pool = new THREE.Mesh(new THREE.CircleGeometry(r, 18), vp.lavaMat);
+    pool.rotation.x = -Math.PI / 2;
+    pool.position.set(x, 0.52, z);
+    stageRoot.add(pool);
+  }
+  const nearPool = (x, z, m) => pools.some(([px, pz, r]) => Math.hypot(px - x, pz - z) < r + 2 + m);
+
+  // ----- 大きな岩（上に鳩がとまる）-----
+  const rocks = [];
+  for (let tries = 0; tries < 600 && rocks.length < 26; tries++) {
+    const a = rand(0, Math.PI * 2), r = rand(22, 88);
+    const x = CAM_POS.x + Math.sin(a) * r, z = CAM_POS.z - Math.cos(a) * r;
+    const size = rand(2.2, 4.5);
+    if (nearPool(x, z, size)) continue;
+    if (rocks.some((q) => Math.hypot(q.x - x, q.z - z) < q.size + size + 3)) continue;
+    rocks.push({ x, z, size });
+    const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(size, 0), mat(Math.random() < 0.5 ? '#5b4d47' : '#4a3f3a', { flatShading: true }));
+    rock.position.set(x, size * 0.55, z);
+    rock.scale.y = 0.8;
+    rock.rotation.y = rand(0, Math.PI);
+    rock.castShadow = true;
+    rock.receiveShadow = true;
+    stageRoot.add(rock);
+    collidables.push(rock);
+    // 岩のてっぺん（カメラから見て左右にのびる短い線）
+    const toCam = new THREE.Vector3(CAM_POS.x - x, 0, CAM_POS.z - z).normalize();
+    const lat = new THREE.Vector3(-toCam.z, 0, toCam.x);
+    const topY = size * 0.55 + size * 0.8 * 0.85;
+    const c = new THREE.Vector3(x, topY, z);
+    addPerch('bench', c.clone().addScaledVector(lat, -1.2), c.clone().addScaledVector(lat, 1.2));
+  }
+
+  // ----- 枯れ木（はだかの枝に鳩がとまる）-----
+  for (let tries = 0, n = 0; tries < 600 && n < 16; tries++) {
+    const a = rand(0, Math.PI * 2), r = rand(24, 80);
+    const x = CAM_POS.x + Math.sin(a) * r, z = CAM_POS.z - Math.cos(a) * r;
+    if (nearPool(x, z, 1) || rocks.some((q) => Math.hypot(q.x - x, q.z - z) < q.size + 2)) continue;
+    n++;
+    const H = rand(8, 13);
+    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.55, H, 6), mat('#3a2d27'));
+    trunk.position.set(x, H / 2, z);
+    trunk.rotation.z = rand(-0.08, 0.08);
+    trunk.castShadow = true;
+    stageRoot.add(trunk);
+    collidables.push(trunk);
+    const toCam = new THREE.Vector3(CAM_POS.x - x, 0, CAM_POS.z - z).normalize();
+    const lat = new THREE.Vector3(-toCam.z, 0, toCam.x);
+    const side = Math.random() < 0.5 ? 1 : -1;
+    for (let k = 0; k < 2; k++) {
+      const s = k === 0 ? side : -side;
+      const y = k === 0 ? H * rand(0.55, 0.65) : H * rand(0.75, 0.85);
+      const pa = new THREE.Vector3(x, y, z).addScaledVector(toCam, 0.3).addScaledVector(lat, s * 0.3);
+      const pb = pa.clone().addScaledVector(lat, s * rand(3.2, 4.2));
+      pb.y += rand(0.6, 1.2);
+      addBeam(pa, pb, 0.26, '#3a2d27');
+      const qa = pa.clone().lerp(pb, 0.25), qb = pa.clone().lerp(pb, 0.95);
+      qa.y += 0.13; qb.y += 0.13;
+      addPerch('branch', qa, qb);
+    }
+  }
+
+  // ----- 古い石の壁のあと（上を鳩が歩ける）-----
+  for (const [x, z, w, h, ang] of [[-18, -30, 12, 3.5, 0.1], [20, -40, 14, 4.5, -0.15], [-46, -14, 10, 3, 0.6], [44, -8, 10, 3.5, -0.5], [-16, 44, 12, 3.5, -0.1], [22, 50, 10, 3, 0.2]]) {
+    const wall = addBox(w, h, 1.4, '#6a5a52', x, h / 2, z);
+    wall.rotation.y = ang;
+    collidables.push(wall);
+    const dir = new THREE.Vector3(Math.cos(ang), 0, -Math.sin(ang));
+    const c = new THREE.Vector3(x, h + 0.02, z);
+    addPerch('roof', c.clone().addScaledVector(dir, -w / 2 + 0.7), c.clone().addScaledVector(dir, w / 2 - 0.7));
+  }
+
+  // ----- 地面（鳩が歩く）-----
+  for (const gz of [-18, -26, -36, -46]) addPerch('ground', new THREE.Vector3(-40, 0, gz), new THREE.Vector3(40, 0, gz));
+  for (const gz of [36, 44, 56]) addPerch('ground', new THREE.Vector3(-36, 0, gz), new THREE.Vector3(36, 0, gz));
+}
+
+// 火山の仕掛け：地鳴り → 噴火（ゆれ・鳩が一斉に飛ぶ・噴石）→ 灰でかすむ
+function updateVolcano(dt, playing) {
+  const V = CONFIG.VOLCANO, vp = volcanoParts;
+  if (!vp) return;
+  vp.t += dt;
+  if (playing) {
+    if (vp.phase === 'idle') {
+      vp.timer -= dt;
+      if (vp.timer <= V.WARN_TIME) {
+        vp.phase = 'warn';
+        play('rumble');
+        showBanner('地鳴り…', 'もうすぐ噴火する', 1.2);
+      }
+    } else if (vp.phase === 'warn') {
+      vp.timer -= dt;
+      vp.quake = 0.3 * clamp(1 - vp.timer / V.WARN_TIME, 0, 1);  // だんだんゆれる
+      if (vp.timer <= 0) eruptVolcano();
+    } else if (vp.phase === 'erupt') {
+      vp.phaseLeft -= dt;
+      vp.quake = clamp(vp.phaseLeft / V.QUAKE_TIME, 0, 1);     // 噴火の瞬間がいちばん強く、だんだん弱まる
+      if (vp.phaseLeft <= 0) { vp.phase = 'idle'; vp.quake = 0; }
+    }
+  } else {
+    vp.quake = 0;
+  }
+  if (vp.ash > 0) vp.ash = Math.max(0, vp.ash - dt / V.ASH_TIME);
+
+  // 照準のぶれ（いくつかの波を重ねて、がたがたした動きにする）
+  const q = vp.quake * V.QUAKE_POWER * DEG;
+  quakeX = q * (Math.sin(vp.t * 23.1) * 0.6 + Math.sin(vp.t * 14.7 + 1.3) * 0.4);
+  quakeY = q * (Math.sin(vp.t * 19.3 + 0.7) * 0.6 + Math.sin(vp.t * 11.9 + 2.1) * 0.4);
+
+  // 灰で遠くがかすむ（灰が濃いほど、見える距離を短く・色を灰色に）
+  const pl = CONFIG.PLACES.volcano;
+  const k = vp.ash * vp.ash * (3 - 2 * vp.ash);   // なめらかに変える
+  scene.fog.far = pl.fogFar + (V.ASH_FOG_FAR - pl.fogFar) * k;
+  scene.fog.near = pl.fogNear * (1 - k) + 8 * k;
+  scene.fog.color.copy(placeFogColor).lerp(ashFogColor, k);
+
+  // 火口の光：噴火のときに明るく、ふだんはゆっくり明るさが変わる
+  const flare = vp.phase === 'erupt' ? vp.quake : 0;
+  vp.glowMat.color.setRGB(1, 0.15 + 0.35 * flare + Math.sin(vp.t * 2) * 0.03, 0.02 + 0.2 * flare);
+
+  // けむり：ゆっくり上がる。噴火のときは太く速く、黒っぽくなる
+  const power = 1 + flare * 2.5;
+  for (const s of vp.smoke) {
+    s.userData.k += dt * 0.05 * power;
+    if (s.userData.k > 1) s.userData.k -= 1;
+    const kk = s.userData.k;
+    s.position.set(vp.crater.x + s.userData.dx * (1 + kk * 3), vp.crater.y + kk * 80, vp.crater.z + s.userData.dz * (1 + kk * 3) + kk * 25);
+    s.scale.setScalar((6 + kk * 22) * (1 + flare * 0.6));
+  }
+  vp.smoke[0].material.color.setRGB(0.42 - flare * 0.2, 0.39 - flare * 0.2, 0.37 - flare * 0.2);
+
+  // 噴石：放物線をえがいて落ちる
+  for (const b of vp.bombs) {
+    if (b.life <= 0) continue;
+    b.life -= dt;
+    b.vel.y -= 25 * dt;
+    b.mesh.position.addScaledVector(b.vel, dt);
+    if (b.life <= 0 || b.mesh.position.y < 0) { b.mesh.visible = false; b.life = 0; }
+  }
+}
+
+// 噴火！（ゆれ・音・噴石・灰。止まっている鳩は一斉に飛び立つ）
+function eruptVolcano() {
+  const V = CONFIG.VOLCANO, vp = volcanoParts;
+  vp.phase = 'erupt';
+  vp.phaseLeft = V.QUAKE_TIME;
+  vp.quake = 1;
+  vp.ash = 1;
+  vp.timer = rand(V.ERUPT_INTERVAL[0], V.ERUPT_INTERVAL[1]);
+  play('erupt');
+  showBanner('噴火！', '鳩が一斉に飛び立った', 1.4);
+  hitShake = 1;
+  for (const b of vp.bombs) {
+    b.mesh.position.copy(vp.crater);
+    b.vel.set(rand(-22, 22), rand(30, 50), rand(-8, 30));
+    b.life = rand(3, 5);
+    b.mesh.visible = true;
+  }
+  // 止まっている・歩いている鳩をおどろかせる（金の鳩は設定で決める）
+  let any = false;
+  for (const p of pigeons) {
+    if (!p.alive || isFlying(p)) continue;
+    if (p.kind === 'gold' && !V.STARTLE_GOLD) continue;
+    startle(p, VOLCANO_POS);
+    any = true;
+  }
+  if (any) play('flap');
+}
+
+// =====================================================
+//  遊園地をつくる（観覧車・ジェットコースター・メリーゴーラウンド・屋台と、鳩がとまれる場所）
+// =====================================================
+let parkParts = null;   // 遊園地の仕掛けで動かす物（観覧車・コースター・メリーゴーラウンド）
+
+// 動く足場（観覧車のゴンドラの屋根など）。a と b は毎フレーム動かす
+function makeMovingPerch(kind, tag) {
+  const perch = {
+    kind, tag, moving: true, a: new THREE.Vector3(), b: new THREE.Vector3(), sag: 0, t0: 0.12, t1: 0.88,
+    pointAt(t) { return this.a.clone().lerp(this.b, t); },
+  };
+  perches.push(perch);
+  return perch;
+}
+
+function buildPark() {
+  const P = CONFIG.PARK;
+  parkParts = { wheel: null, coaster: null, carousel: null, balloons: [] };
+  const pp = parkParts;
+  addBaseGround('grass');
+
+  // ----- 遠くの景色（山・街なみ・雲）-----
+  addFarHills('#8fbf9a', 40, 80);
+  for (let i = 0; i < 90; i++) {
+    const a = (i / 90) * Math.PI * 2;
+    const r = rand(190, 235);
+    const hgt = rand(14, 40);
+    addBox(rand(8, 14), hgt, rand(8, 14), '#a9bfd0', Math.sin(a) * r, hgt / 2, Math.cos(a) * r, { noShadow: true });
+  }
+  addClouds(20, 0xffffff, 0x666666);
+
+  // ----- 自分が立っている見はり台（展望台）-----
+  addBox(6, 15, 6, '#e9d8b8', 0, 7.5, 10, { noShadow: true });
+  addBox(6.4, 0.3, 6.4, '#d0574a', 0, 15.15, 10, { noShadow: true });
+
+  // ----- 広場（石だたみ）と道 -----
+  addPatch(150, 120, 'paving', 0, -20, 0.012);
+  addPatch(3, 120, 'path', 0, -20, 0.02);
+  for (const gz of [-14, -22, -30]) addPerch('ground', new THREE.Vector3(-30, 0, gz), new THREE.Vector3(30, 0, gz));
+  for (const gz of [30, 40, 50]) addPerch('ground', new THREE.Vector3(-40, 0, gz), new THREE.Vector3(40, 0, gz));
+
+  // ----- 観覧車（左の奥）。ゴンドラの屋根に鳩がとまり、一緒に動く -----
+  {
+    const hub = new THREE.Vector3(-44, 31, -70);
+    const R = P.WHEEL_RADIUS;
+    const axis = new THREE.Vector3(CAM_POS.x - hub.x, 0, CAM_POS.z - hub.z).normalize(); // カメラのほうを向く
+    const ry = Math.atan2(axis.x, axis.z);
+    const lat = new THREE.Vector3(Math.cos(ry), 0, -Math.sin(ry));   // 観覧車の面の、横の向き
+    const frame = new THREE.Group();
+    frame.position.copy(hub);
+    frame.rotation.y = ry;
+    stageRoot.add(frame);
+    const spin = new THREE.Group();   // 回る部分（輪とスポーク）
+    frame.add(spin);
+    const rimMat = mat('#f2f2f2');
+    for (const z of [-1.2, 1.2]) {
+      const rim = new THREE.Mesh(new THREE.TorusGeometry(R, 0.35, 6, 48), rimMat);
+      rim.position.z = z;
+      spin.add(rim);
+      collidables.push(rim);
+    }
+    const n = P.WHEEL_GONDOLAS;
+    for (let i = 0; i < n; i++) {
+      const sp = new THREE.Mesh(new THREE.BoxGeometry(R, 0.25, 0.25), mat('#d9d9d9'));
+      const a = (i / n) * Math.PI * 2;
+      sp.position.set(Math.cos(a) * R / 2, Math.sin(a) * R / 2, 0);
+      sp.rotation.z = a;
+      spin.add(sp);
+    }
+    const hubMesh = new THREE.Mesh(new THREE.CylinderGeometry(1.4, 1.4, 3.2, 12), mat('#d0574a'));
+    hubMesh.rotation.x = Math.PI / 2;
+    spin.add(hubMesh);
+    // 支える足（ハの字）
+    for (const side of [-1, 1]) {
+      for (const z of [-2.2, 2.2]) {
+        const leg = new THREE.Mesh(new THREE.BoxGeometry(0.7, hub.y / Math.cos(0.32), 0.7), mat('#8a94a6'));
+        leg.position.set(side * Math.tan(0.32) * hub.y / 2, -hub.y / 2, z);
+        leg.rotation.z = side * 0.32;
+        frame.add(leg);
+        collidables.push(leg);
+      }
+    }
+    // ゴンドラ（いつも下向きにぶら下がる）
+    const colors = ['#e85d4a', '#f2c14e', '#4a90d9', '#5cb85c', '#b06ad9', '#f08aa8'];
+    const gondolas = [];
+    for (let i = 0; i < n; i++) {
+      const g = new THREE.Group();
+      const body = new THREE.Mesh(new THREE.BoxGeometry(2.6, 2.0, 2.2), mat(colors[i % colors.length]));
+      body.position.y = -1.6;
+      const roof = new THREE.Mesh(new THREE.BoxGeometry(2.9, 0.3, 2.5), mat('#f5f5f0'));
+      roof.position.y = -0.5;
+      // 輪からゴンドラへのびる腕（ゴンドラは輪の手前にぶら下がる）
+      const bar = new THREE.Mesh(new THREE.BoxGeometry(0.18, 1.2, 1.8), mat('#8a94a6'));
+      bar.position.set(0, -0.6, -1.95);
+      g.add(body, roof, bar);
+      g.rotation.y = ry;
+      g.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+      stageRoot.add(g);
+      collidables.push(body, roof);
+      gondolas.push({ group: g, phase: (i / n) * Math.PI * 2, perch: makeMovingPerch('wheel', 'wheel') });
+    }
+    pp.wheel = { hub, lat, axis, R, spin, gondolas, angle: 0 };
+    updateWheel(0);
+  }
+
+  // ----- ジェットコースター（手前の広場をぐるっと回るコース）-----
+  {
+    const C = new THREE.Vector3(14, 0, -40);
+    const pts = [];
+    for (let i = 0; i < 40; i++) {
+      const u = (i / 40) * Math.PI * 2;
+      const h = 10 + 5 * Math.sin(2 * u) + 3.5 * Math.sin(3 * u + 1);
+      pts.push(new THREE.Vector3(C.x + 40 * Math.cos(u), h, C.z + 15 * Math.sin(u)));
+    }
+    const curve = new THREE.CatmullRomCurve3(pts, true);
+    const track = new THREE.Mesh(new THREE.TubeGeometry(curve, 240, 0.4, 6, true), mat('#d0574a'));
+    track.castShadow = true;
+    stageRoot.add(track);
+    // 柱
+    for (let i = 0; i < 48; i++) {
+      const p = curve.getPointAt(i / 48);
+      addBox(0.4, p.y, 0.4, '#e9e4dc', p.x, p.y / 2, p.z);
+    }
+    // レールの上（鳩がとまる。コースターが来ると逃げる）
+    const N = 60;
+    for (let i = 0; i < N; i++) {
+      const a = curve.getPointAt(i / N), b = curve.getPointAt((i + 1) / N);
+      if (Math.abs(a.y - b.y) > 0.6) continue;   // 坂がきつい所にはとまらない
+      addPerch('rail', a.clone().setY(a.y + 0.4), b.clone().setY(b.y + 0.4));
+    }
+    // 車両（4両）。走っているあいだは弾をさえぎる
+    const cars = [];
+    const carColors = ['#f2c14e', '#4a90d9', '#4a90d9', '#4a90d9'];
+    for (let i = 0; i < 4; i++) {
+      const car = new THREE.Mesh(new THREE.BoxGeometry(1.8, 1.3, 2.6), mat(carColors[i]));
+      car.castShadow = true;
+      stageRoot.add(car);
+      collidables.push(car);
+      cars.push(car);
+    }
+    pp.coaster = { curve, cars, length: curve.getLength(), u: 0, running: false, timer: 0 };
+    placeCoaster(0);
+  }
+
+  // ----- メリーゴーラウンド（右の手前）。ゆっくり回る -----
+  {
+    const x = 42, z = -14;
+    const base = new THREE.Mesh(new THREE.CylinderGeometry(7, 7.4, 0.8, 24), mat('#f5f0e6'));
+    base.position.set(x, 0.4, z);
+    base.receiveShadow = true;
+    stageRoot.add(base);
+    collidables.push(base);
+    const top = new THREE.Group();
+    top.position.set(x, 0, z);
+    const roof = new THREE.Mesh(new THREE.ConeGeometry(8, 3.5, 12), mat('#e85d4a', { flatShading: true }));
+    roof.position.y = 7.2;
+    roof.castShadow = true;
+    top.add(roof);
+    collidables.push(roof);
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2;
+      const pole = new THREE.Mesh(new THREE.BoxGeometry(0.2, 5.4, 0.2), mat('#f2c14e'));
+      pole.position.set(Math.cos(a) * 5.5, 3.1, Math.sin(a) * 5.5);
+      const seat = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.9, 1.8), mat(i % 2 ? '#ffffff' : '#f08aa8'));
+      seat.position.set(Math.cos(a) * 5.5, 1.8, Math.sin(a) * 5.5);
+      seat.rotation.y = -a;
+      top.add(pole, seat);
+    }
+    stageRoot.add(top);
+    pp.carousel = top;
+    addPerch('bench', new THREE.Vector3(x - 6, 0.82, z + 3.2), new THREE.Vector3(x + 6, 0.82, z + 3.2)); // 台のふち
+  }
+
+  // ----- 屋台（しましまの屋根。屋根のふちに鳩がとまる）-----
+  const stalls = [[-28, -8], [-18, -40], [24, -52], [-36, 36], [-14, 44], [16, 40], [36, 46]];
+  const stripeA = ['#e85d4a', '#4a90d9', '#5cb85c', '#f2c14e'];
+  stalls.forEach(([x, z], k) => {
+    const toCam = new THREE.Vector3(CAM_POS.x - x, 0, CAM_POS.z - z).normalize();
+    const ry = Math.atan2(toCam.x, toCam.z);
+    const g = new THREE.Group();
+    g.position.set(x, 0, z);
+    g.rotation.y = ry;
+    const body = new THREE.Mesh(new THREE.BoxGeometry(5, 2.6, 3.4), mat('#f5f0e6'));
+    body.position.y = 1.3;
+    g.add(body);
+    for (let s = 0; s < 5; s++) {
+      const stripe = new THREE.Mesh(new THREE.BoxGeometry(1, 0.3, 4.2), mat(s % 2 ? '#ffffff' : stripeA[k % stripeA.length]));
+      stripe.position.set(-2 + s, 3.25, 0.3);
+      g.add(stripe);
+      collidables.push(stripe);
+    }
+    g.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+    stageRoot.add(g);
+    collidables.push(body);
+    // 屋根の手前のふち
+    const lat = new THREE.Vector3(Math.cos(ry), 0, -Math.sin(ry));
+    const front = new THREE.Vector3(x, 3.4, z).addScaledVector(toCam, 2.2);
+    addPerch('roof', front.clone().addScaledVector(lat, -2.1), front.clone().addScaledVector(lat, 2.1));
+  });
+
+  // ----- 木・ベンチ・花だん -----
+  for (let i = 0; i < 16; i++) {
+    const side = Math.random() < 0.5 ? -1 : 1;
+    addTree(side * rand(60, 80), rand(-60, 60), rand(0.9, 1.2));
+  }
+  for (let bx = -50; bx <= 50; bx += 20) if (Math.abs(bx) > 6) addBench(bx, -6, 1);
+  for (let bx = -50; bx <= 50; bx += 25) if (Math.abs(bx) > 6) addBench(bx, 34, -1);
+  for (const fx of [-10, 10]) addFlowerBed(fx, -4, 6);
+
+  // ----- 風船（屋台のまわりに浮かぶ。撃つと減点）-----
+  if (CONFIG.DECOY.BALLOONS) {
+    const bColors = ['#ff4d6d', '#ffd23f', '#3fa7ff', '#7ed957', '#c86bfa'];
+    stalls.forEach(([x, z], k) => {
+      for (let j = 0; j < 2; j++) {
+        const m = new THREE.Mesh(new THREE.SphereGeometry(0.75, 12, 10), mat(bColors[(k * 2 + j) % bColors.length]));
+        m.scale.y = 1.2;
+        const base = new THREE.Vector3(x + rand(-2.5, 2.5), rand(5.5, 7.5), z + rand(-1, 1));
+        m.position.copy(base);
+        const string = new THREE.Mesh(new THREE.BoxGeometry(0.04, base.y - 3.4, 0.04), mat('#eeeeee'));
+        string.position.set(base.x, (base.y + 3.4) / 2 - 0.4, base.z);
+        stageRoot.add(m, string);
+        const entry = { mesh: m, string, base, phase: rand(0, 6), alive: true };
+        m.userData.balloon = entry;   // 撃ったときに「風船だ」とわかるように
+        collidables.push(m);
+        pp.balloons.push(entry);
+      }
+    });
+  }
+}
+
+// 観覧車の位置を、今の角度に合わせる（ゴンドラと、その屋根の鳩の足場）
+function updateWheel(dt) {
+  const w = parkParts.wheel;
+  w.angle += dt * CONFIG.PARK.WHEEL_SPEED;
+  w.spin.rotation.z = w.angle;
+  for (const g of w.gondolas) {
+    const a = w.angle + g.phase;
+    const rim = w.hub.clone().addScaledVector(w.lat, Math.cos(a) * w.R);
+    rim.y += Math.sin(a) * w.R;
+    rim.addScaledVector(w.axis, 2.8);   // 輪の手前（カメラ側）にぶら下げる
+    g.group.position.copy(rim);
+    // 屋根の上（ゴンドラの横はばにそって）
+    const top = rim.clone();
+    top.y -= 0.35;
+    g.perch.a.copy(top).addScaledVector(w.lat, -1.3);
+    g.perch.b.copy(top).addScaledVector(w.lat, 1.3);
+  }
+}
+
+// コースターの車両を、コースの位置 u（0〜1）に置く
+function placeCoaster(u) {
+  const c = parkParts.coaster;
+  const gap = 2.9 / c.length;
+  c.cars.forEach((car, i) => {
+    const t = ((u - i * gap) % 1 + 1) % 1;
+    const p = c.curve.getPointAt(t);
+    const ahead = c.curve.getPointAt((t + 0.002) % 1);
+    car.position.copy(p);
+    car.position.y += 0.9;
+    car.lookAt(ahead.x, ahead.y + 0.9, ahead.z);
+  });
+}
+
+// 遊園地の仕掛け：観覧車が回る・コースターがときどき走って鳩をおどろかせる・メリーゴーラウンドが回る
+function updatePark(dt, playing) {
+  const P = CONFIG.PARK, pp = parkParts;
+  if (!pp) return;
+  updateWheel(dt);
+  pp.carousel.rotation.y += dt * 0.35;
+  for (const b of pp.balloons) {
+    if (!b.alive) continue;
+    b.phase += dt;
+    b.mesh.position.set(b.base.x + Math.sin(b.phase * 0.9) * 0.25, b.base.y + Math.sin(b.phase * 1.3) * 0.2, b.base.z);
+  }
+  const c = pp.coaster;
+  if (!c.running) {
+    if (!playing) return;
+    c.timer -= dt;
+    if (c.timer <= 0) { c.running = true; c.u = 0; play('coaster'); }
+    return;
+  }
+  c.u += dt * P.COASTER_SPEED / c.length;
+  if (c.u >= 1) {
+    c.running = false;
+    c.u = 0;
+    c.timer = rand(P.COASTER_INTERVAL[0], P.COASTER_INTERVAL[1]);
+  }
+  placeCoaster(c.u);
+  // 先頭の車両の近くにいる鳩は、驚いて飛び立つ
+  if (!playing) return;
+  const lead = c.cars[0].position;
+  let any = false;
+  for (const p of pigeons) {
+    if (!p.alive || isFlying(p) || p.kind === 'gold') continue;
+    if (p.pos.distanceTo(lead) < P.COASTER_SCARE) { startle(p, lead); any = true; }
+  }
+  if (any) play('flap');
+}
+
+// =====================================================
+//  場所（街・森・火山・遊園地）の切り替え
+//  場所ごとに、景色をまとめたグループ・弾が当たる物・鳩がとまれる場所を持っておき、入れかえる
+// =====================================================
+const placeWorlds = {};   // 作り終わった場所 { city: { root, collidables, perches } }
+const placeBuilders = { city: buildCity, forest: buildForest, volcano: buildVolcano, park: buildPark };
+const placeSkies = {};    // 場所ごとの空の絵
+const placeFogColor = new THREE.Color();   // 今の場所の霧の色
+const ashFogColor = new THREE.Color('#6f6560').convertSRGBToLinear(); // 火山灰の色
+
+// 場所を1つ作る（はじめて使うときだけ。少し時間がかかる）
+function buildPlace(id) {
+  const root = new THREE.Group();
+  stageRoot = root;
+  collidables.length = 0;
+  perches.length = 0;
+  placeBuilders[id]();
+  stageRoot = scene;
+  placeWorlds[id] = { root, collidables: collidables.slice(), perches: perches.slice() };
+}
+
+// 場所を切り替える（景色・弾が当たる物・鳩がとまる場所・空と光の色）
+function setPlace(id) {
+  if (!CONFIG.PLACES[id] || !placeBuilders[id]) id = 'city';
+  if (!placeWorlds[id]) buildPlace(id);
+  for (const k in placeWorlds) if (k !== id) scene.remove(placeWorlds[k].root);
+  const w = placeWorlds[id];
+  if (!w.root.parent) scene.add(w.root);
+  collidables.length = 0;
+  collidables.push(...w.collidables);
+  perches.length = 0;
+  perches.push(...w.perches);
+  placeId = id;
+  applyPlaceLook();
+}
+
+// 空・霧・光の色を、今の場所の設定にする
+function applyPlaceLook() {
+  const pl = CONFIG.PLACES[placeId];
+  if (!placeSkies[placeId]) placeSkies[placeId] = makeSkyTexture(pl.sky);
+  scene.background = placeSkies[placeId];
+  placeFogColor.set(pl.fog).convertSRGBToLinear();
+  scene.fog.color.copy(placeFogColor);
+  scene.fog.near = pl.fogNear;
+  scene.fog.far = pl.fogFar;
+  hemi.color.set(pl.hemi[0]);
+  hemi.groundColor.set(pl.hemi[1]);
+  hemi.intensity = pl.hemi[2];
+  sun.color.set(pl.sunColor);
+  sun.intensity = pl.sunPower;
+  if (sunSprite) sunSprite.visible = pl.sunVisible;
+}
+
+// 仕掛けを最初の状態にもどす（ゲームを始めるとき）
+function resetGimmick() {
+  quakeX = 0;
+  quakeY = 0;
+  applyPlaceLook();
+  if (forestParts) {
+    forestParts.gust = 0;
+    forestParts.gustLeft = 0;
+    forestParts.gustTimer = rand(CONFIG.FOREST.GUST_INTERVAL[0], CONFIG.FOREST.GUST_INTERVAL[1]);
+  }
+  if (volcanoParts) {
+    const vp = volcanoParts;
+    vp.phase = 'idle';
+    vp.timer = CONFIG.VOLCANO.ERUPT_FIRST;
+    vp.ash = 0;
+    vp.quake = 0;
+    for (const b of vp.bombs) { b.life = 0; b.mesh.visible = false; }
+  }
+  if (parkParts) {
+    const c = parkParts.coaster;
+    c.running = false;
+    c.u = 0;
+    c.timer = CONFIG.PARK.COASTER_FIRST;
+    placeCoaster(0);
+    // 割れた風船をもとにもどす
+    for (const b of parkParts.balloons) {
+      b.alive = true;
+      b.mesh.visible = true;
+      b.string.visible = true;
+      b.mesh.position.copy(b.base);
+    }
+  }
+}
+
+// 毎フレーム、今の場所の仕掛けを動かす
+function updateGimmick(dt, playing) {
+  if (placeId === 'forest') updateForest(dt, playing);
+  else if (placeId === 'volcano') updateVolcano(dt, playing);
+  else if (placeId === 'park') updatePark(dt, playing);
+  if (placeId !== 'volcano') { quakeX = 0; quakeY = 0; }
 }
 
 // =====================================================
@@ -2072,11 +3288,17 @@ const fastPalette = {
   body: mat('#3a3d46'), wing: mat('#454955'), head: mat('#2a2c33'), tail: mat('#30333b'), bar: mat('#15161a'), belly: mat('#4a4e59'),
 };
 
+// インコ（撃ったらダメな鳥）：あざやかな緑の体に、黄色い頭
+const parrotPalette = {
+  body: mat('#3fbf4a'), wing: mat('#2f9e3c'), head: mat('#ffd23a'), tail: mat('#2a7fd6'), bar: mat('#1d5e2a'), belly: mat('#8fe07a'),
+};
+
 // 頭が +x の向きになるように作る。当たり判定の部位（zones）もここで決める
-// kind：'normal'（ふつう）, 'gold'（金）, 'fast'（すばやい）, 'flock'（群れ。見た目はふつう）
+// kind：'normal'（ふつう）, 'gold'（金）, 'fast'（すばやい）, 'flock'（群れ。見た目はふつう）, 'parrot'（インコ。撃ったらダメ）
 function makePigeonModel(kind) {
   const pm = kind === 'gold' ? goldPalette
     : kind === 'fast' ? fastPalette
+    : kind === 'parrot' ? parrotPalette
     : paletteMats[Math.floor(Math.random() * paletteMats.length)];
   const root = new THREE.Group();
   const body = new THREE.Group();
@@ -2154,7 +3376,7 @@ function makePigeonModel(kind) {
   }
   root.add(feet);
 
-  root.scale.setScalar(CONFIG.PIGEON_LEN * (kind === 'fast' ? CONFIG.FAST_SIZE : 1));
+  root.scale.setScalar(CONFIG.PIGEON_LEN * (kind === 'fast' ? CONFIG.FAST_SIZE : kind === 'parrot' ? CONFIG.DECOY.PARROT_SIZE : 1));
 
   // 当たり判定の部位：鳩の中での位置と半径（鳩の長さ1あたり）
   const zones = [
@@ -2214,7 +3436,8 @@ function isHidden(pos) {
   const len = dir.length();
   hideRay.set(CAM_POS, dir.normalize());
   hideRay.far = len;
-  const h = hideRay.intersectObjects(collidables, false)[0];
+  // ゆれる葉はいつか動いて見えるようになるので、隠す物に数えない
+  const h = hideRay.intersectObjects(collidables, false).find((x) => !x.object.userData.sway);
   return !!h && h.distance < len - 0.5;
 }
 
@@ -2230,7 +3453,7 @@ function spawnPigeon(type, avoidAim, kind) {
   kind = kind || 'normal';
   const p = {
     alive: true, state: type, model: null, kind,
-    len: CONFIG.PIGEON_LEN * (kind === 'fast' ? CONFIG.FAST_SIZE : 1), // 当たり判定に使う大きさ
+    len: CONFIG.PIGEON_LEN * (kind === 'fast' ? CONFIG.FAST_SIZE : kind === 'parrot' ? CONFIG.DECOY.PARROT_SIZE : 1), // 当たり判定に使う大きさ
     age: 0,                      // 出てからの時間（金の鳩が飛び去るのに使う）
     pos: new THREE.Vector3(), heading: rand(0, Math.PI * 2), t: rand(0, 10),
   };
@@ -2248,7 +3471,11 @@ function spawnPigeon(type, avoidAim, kind) {
     p.spin = (Math.random() < 0.5 ? 1 : -1) * speed / p.radius;
     p.pos.set(p.center.x + Math.cos(p.angle) * p.radius, p.center.y, p.center.z + Math.sin(p.angle) * p.radius);
   } else {
-    const kinds = type === 'walk' ? ['ground', 'roof'] : ['roof', 'wire', 'bench', 'ground'];
+    // 'branch' は森・火山の木の枝
+    let kinds = type === 'walk' ? ['ground', 'roof'] : ['roof', 'wire', 'bench', 'ground', 'branch', 'rail', 'wheel'];
+    // 観覧車のミッションでは、半分くらいの鳩を観覧車にとまらせる（インコ・金の鳩はのぞく）
+    const mm = mode === 'mission' ? mission() : null;
+    if (type === 'stand' && kind === 'normal' && mm && mm.wheelBias && Math.random() < mm.wheelBias && perches.some((q) => q.kind === 'wheel')) kinds = ['wheel'];
     const spot = randomSpot(kinds, null, 0, avoidAim);
     if (!spot) return;
     p.perch = spot.perch;
@@ -2361,6 +3588,8 @@ function updatePigeon(p, dt) {
   }
 
   if (p.state === 'stand') {
+    // 観覧車のゴンドラのような動く足場では、足場と一緒に動く
+    if (p.perch && p.perch.moving) p.pos.copy(p.perch.pointAt(p.pt));
     // ときどき向きを変える
     p.turnTimer -= dt;
     if (p.turnTimer <= 0) { p.heading += rand(-2, 2); p.turnTimer = rand(2, 6); }
@@ -2409,7 +3638,7 @@ function updatePigeon(p, dt) {
       if (p.fleeTimer <= 0) p.gone = true;
     } else if (p.fleeTimer <= 0) {
       // 街の別の場所（屋根・電線・ベンチ）をえらんで降りに行く
-      const spot = randomSpot(['roof', 'wire', 'bench'], p.pos, 20, false);
+      const spot = randomSpot(['roof', 'wire', 'bench', 'branch', 'rail', 'wheel'], p.pos, 20, false);
       if (spot) {
         p.state = 'landing';
         p.target = spot;
@@ -2419,7 +3648,8 @@ function updatePigeon(p, dt) {
     }
 
   } else if (p.state === 'landing') {
-    // 目的地へまっすぐ飛んで、着いたら止まる鳩にもどる
+    // 目的地へまっすぐ飛んで、着いたら止まる鳩にもどる（動く足場なら、今の位置を追いかける）
+    if (p.target.perch.moving) p.target.pos = p.target.perch.pointAt(p.target.t);
     const to = p.target.pos.clone().sub(p.pos);
     const d = to.length();
     const step = CONFIG.FLEE_SPEED * 0.8 * dt;
@@ -2553,6 +3783,26 @@ function addPuff(pos, color, size) {
 function gun() { return CONFIG.GUNS[gunId]; }
 function totalAmmo() { return CONFIG.GUN_ORDER.reduce((sum, id) => sum + (ammoBy[id] || 0), 0); }
 function mission() { return CONFIG.MISSIONS[stageIndex]; }
+// その銃の「満タンの弾数」：ミッションでステージに ammo の指定があれば、それを使う
+function fullAmmo(id) {
+  const g = CONFIG.GUNS[id];
+  if (mode !== 'mission') return g.ammoAttack;
+  const m = mission();
+  if (m && m.ammo && Number.isFinite(m.ammo[id])) return m.ammo[id];
+  return g.ammoMission;
+}
+
+// 撃ったらダメな鳥（インコ）を何羽出すか（難しさに合わせる）
+function parrotCount() {
+  const D = CONFIG.DECOY;
+  if (mode !== 'mission') return Math.round(rand(D.PARROT_COUNT_ATTACK[0], D.PARROT_COUNT_ATTACK[1]));
+  const m = mission();
+  if (Number.isFinite(m.parrots)) return m.parrots;
+  const pid = placeOf(stageIndex);
+  const list = D.PARROTS_BY_STAGE[pid] || [];
+  const pos = placeMissionIndexes(pid).indexOf(stageIndex);
+  return list[Math.min(pos, list.length - 1)] || 0;
+}
 
 // お題の進み具合（今いくつか）
 function goalProgress() {
@@ -2563,14 +3813,18 @@ function goalProgress() {
     case 'flying': return flyingKills;
     case 'gold': return goldKills;
     case 'flock': return flockKills;
+    case 'wheel': return wheelKills;
     default: return 0;
   }
 }
 
-// newMode：'attack' か 'mission'。stage：ミッションのステージ番号（0〜4）
-function startGame(newMode, stage) {
+// newMode：'attack' か 'mission'。stage：ミッションの番号（CONFIG.MISSIONS の何番目か）
+// pid：スコアアタックで遊ぶ場所（書かなければ今の場所）。ミッションはそのミッションの場所になる
+function startGame(newMode, stage, pid) {
   if (newMode) mode = newMode;
   if (typeof stage === 'number') stageIndex = stage;
+  setPlace(mode === 'mission' ? placeOf(stageIndex) : (pid || placeId));
+  resetGimmick();
   for (const p of pigeons) removePigeon(p);
   for (const f of feathers) scene.remove(f.mesh);
   for (const p of puffs) { scene.remove(p.mesh); p.mesh.material.dispose(); }
@@ -2584,7 +3838,7 @@ function startGame(newMode, stage) {
   timeLeft = m ? m.time : CONFIG.TIME_LIMIT;
   // 銃ごとの弾をそろえる。最初の銃は、ミッションならステージで決めた銃
   ammoBy = {};
-  for (const id of CONFIG.GUN_ORDER) ammoBy[id] = m ? CONFIG.GUNS[id].ammoMission : CONFIG.GUNS[id].ammoAttack;
+  for (const id of CONFIG.GUN_ORDER) ammoBy[id] = fullAmmo(id);
   gunId = m ? m.gun : 'sniper';
   ammo = ammoBy[gunId];
   updateRifleLook();
@@ -2595,7 +3849,8 @@ function startGame(newMode, stage) {
   recoil = 0; slowTimer = 0; hitMarkerTimer = 0; hitFlashTimer = 0; fovPunch = 0;
   combo = 0; comboText = null; zoneText = null; headshots = 0;
   firing = false; burstShots = 0; burstHit = false; misses = 0;
-  flyingKills = 0; goldKills = 0; flockKills = 0;
+  flyingKills = 0; goldKills = 0; flockKills = 0; wheelKills = 0;
+  parrotRespawnTimers = []; penalties = 0;
   cleared = false; clearTimeLeft = 0; elapsed = 0;
   fastRespawnTimers = [];
   activePointers.clear();
@@ -2604,6 +3859,9 @@ function startGame(newMode, stage) {
 
   for (let i = 0; i < CONFIG.PIGEON_COUNT; i++) spawnPigeon(randomPigeonType(), false);
   for (let i = 0; i < CONFIG.FAST_COUNT; i++) spawnPigeon('fly', false, 'fast');
+  // 撃ったらダメな鳥（インコ）
+  const nParrot = parrotCount();
+  for (let i = 0; i < nParrot; i++) spawnPigeon(Math.random() < 0.7 ? 'stand' : 'walk', false, 'parrot');
 
   // 金の鳩の予定：ミッション4はいつも1羽。それ以外は1回の遊びで1〜2羽、時間のなかほどに出す
   goldTimes = [];
@@ -2623,6 +3881,7 @@ function startGame(newMode, stage) {
   document.body.classList.add('playing');
   ui.titleOverlay.classList.add('hidden');
   ui.stageOverlay.classList.add('hidden');
+  el('placeOverlay').classList.add('hidden');
   ui.resultOverlay.classList.add('hidden');
   ui.missionResultOverlay.classList.add('hidden');
   ui.pauseOverlay.classList.add('hidden');
@@ -2631,9 +3890,11 @@ function startGame(newMode, stage) {
   ui.missionHint.classList.toggle('hidden', !m);
   if (m) {
     ui.missionHint.textContent = 'お題：' + m.goalText + '　★2 残り' + m.star2Time + '秒以上　★3 外し' + m.star3Misses + '回以内';
-    showBanner('ステージ' + (stageIndex + 1) + '　' + m.name, m.goalText + '（' + m.time + '秒）', 2.5);
+    const hint = CONFIG.PLACES[placeId].hint;
+    showBanner(stageLabel(stageIndex) + '　' + m.name, m.goalText + '（' + m.time + '秒）' + (hint ? '　' + hint : ''), hint ? 3.5 : 2.5);
   } else {
-    showBanner('スコアアタック', CONFIG.TIME_LIMIT + '秒で、できるだけ高い点を', 2);
+    const pl = CONFIG.PLACES[placeId];
+    showBanner('スコアアタック（' + pl.name + '）', pl.hint || CONFIG.TIME_LIMIT + '秒で、できるだけ高い点を', pl.hint ? 3 : 2);
   }
   updateUI(true);
   checkOrientation();
@@ -2675,8 +3936,40 @@ function traceShot(ray, range, hitMult) {
   return { target, zone: hitZone, wallHit: wallHit || null, endPoint: wallHit ? wallHit.point.clone() : null };
 }
 
+// 撃ったらダメな鳥（インコ）に当たったときの処理（減点・連続ヒットが途切れる）
+function hitDecoy(target, dir) {
+  const impact = hitCenter(target);
+  const pen = CONFIG.DECOY.PARROT_PENALTY;
+  score = Math.max(0, score - pen);
+  penalties++;
+  removePigeon(target);
+  addFeathers(impact, dir);
+  addPuff(impact, 0x8fe07a, CONFIG.PIGEON_LEN * 0.6);
+  floatTexts.push({ pos: impact.clone(), text: '-' + pen, life: 1.2, bad: true });
+  zoneText = { text: 'インコは撃っちゃダメ！', life: 1.5, head: false };
+  parrotRespawnTimers.push(CONFIG.RESPAWN_DELAY * 4);   // しばらくすると、別の所にまた出る
+  return { impact, pts: -pen, bad: true };
+}
+
+// 風船を割ったときの処理（減点）
+function popBalloon(b, point) {
+  const pen = CONFIG.DECOY.BALLOON_PENALTY;
+  b.alive = false;
+  b.mesh.visible = false;
+  b.string.visible = false;
+  b.mesh.position.y = -50;   // 地面の下へ（もう弾が当たらないように）
+  score = Math.max(0, score - pen);
+  penalties++;
+  addPuff(point, 0xff8fa8, 1.2);
+  floatTexts.push({ pos: point.clone(), text: '-' + pen, life: 1.2, bad: true });
+  zoneText = { text: '風船は割っちゃダメ！', life: 1.5, head: false };
+  combo = 0;
+  play('pop');
+}
+
 // 鳩に当たったときの処理（点数・お題・演出）
 function hitPigeon(target, hitZone, dir) {
+  if (target.kind === 'parrot') return hitDecoy(target, dir);
   const impact = hitCenter(target);
   const zoneInfo = CONFIG.ZONES[hitZone];
   const pts = Math.max(10, Math.round(scoreFor(target) * zoneInfo.mult / 10) * 10);
@@ -2686,6 +3979,7 @@ function hitPigeon(target, hitZone, dir) {
   if (isFlying(target)) flyingKills++;
   if (target.kind === 'gold') goldKills++;
   if (target.kind === 'flock') flockKills++;
+  if (target.perch && target.perch.kind === 'wheel' && !isFlying(target)) wheelKills++;
   if (zoneInfo.label) zoneText = { text: zoneInfo.label, life: 1.1, head: hitZone === 'head' };
   if (target.kind === 'gold') zoneText = { text: '金の鳩！', life: 1.4, head: true };
   removePigeon(target);
@@ -2743,22 +4037,31 @@ function fire() {
       if (!same) hitList.push({ target: res.target, zone: res.zone, dir: ray.direction.clone() });
       else if (order.indexOf(res.zone) < order.indexOf(same.zone)) same.zone = res.zone;
     } else if (res.endPoint) {
-      addPuff(res.endPoint, 0xb8a68a, g.pellets > 1 ? 0.5 : 1);
+      const bal = res.wallHit && res.wallHit.object.userData.balloon;
+      if (bal && bal.alive) popBalloon(bal, res.endPoint);
+      const puffColor = (res.wallHit && res.wallHit.object.userData.puff) || 0xb8a68a;
+      addPuff(res.endPoint, puffColor, g.pellets > 1 ? 0.5 : 1);
+      if (res.wallHit && res.wallHit.object.userData.leaf) addLeafBits(res.endPoint); // 葉に当たったら葉っぱが散る
       if (!missPoint) missPoint = res.endPoint;
     }
   }
 
   const impacts = [];
-  for (const h of hitList) impacts.push(hitPigeon(h.target, h.zone, h.dir).impact);
-  if (hitList.length > 0) {
+  let goodHits = 0, badHit = false;   // 鳩に当たった数・撃ったらダメな鳥に当たったか
+  for (const h of hitList) {
+    const r = hitPigeon(h.target, h.zone, h.dir);
+    impacts.push(r.impact);
+    if (r.bad) badHit = true; else goodHits++;
+  }
+  if (goodHits > 0) {
     // 爽快感の演出：一瞬スロー・ヒットマーク・少しズーム・画面のふちが光る（連射銃は控えめ）
     if (!g.auto) slowTimer = CONFIG.SLOW_TIME;
     hitMarkerTimer = 0.4;
     hitFlashTimer = 0.35;
     fovPunch = g.auto ? 0.4 : 1;
     hitShake = g.auto ? 0.4 : 1;
-    combo += hitList.length;
-    if (hitList.length >= 2) comboText = { text: hitList.length + '羽まとめて！', life: 1.3 };
+    combo += goodHits;
+    if (goodHits >= 2) comboText = { text: goodHits + '羽まとめて！', life: 1.3 };
     else if (combo >= 2) comboText = { text: combo + '連続ヒット！', life: 1.3 };
     play('hit', combo);
     burstHit = true;
@@ -2766,6 +4069,7 @@ function fire() {
     combo = 0; // 外したら連続はリセット
     if (!g.auto) misses++;  // 連射銃は、指を離したときにまとめて数える
   }
+  if (badHit) { combo = 0; comboText = null; play('bad'); }
   if (g.auto) {
     burstShots++;
     // 撃ち続けると照準が少しずつ上にずれる（指で下に引いて直す）
@@ -2836,16 +4140,17 @@ function endGame(reason) {
   ui.resultScore.textContent = score;
   ui.resultHits.textContent = '命中 ' + hits + ' / ' + shots + '発（命中率 ' + rate + '）・ヘッドショット ' + headshots + '回';
 
-  const isNew = score > highScore;
+  const isNew = score > highScores[placeId];
   let saved = true;
   if (isNew) {
-    highScore = score;
-    saved = saveHighScore(highScore);
+    highScores[placeId] = score;
+    saved = saveHighScore(placeId, score);
   }
   ui.newRecord.classList.toggle('hidden', !isNew);
   ui.saveError.classList.toggle('hidden', saved);
-  ui.resultHigh.textContent = highScore;
-  ui.titleHigh.textContent = highScore;
+  ui.resultHigh.textContent = highScores[placeId];
+  el('resultPlace').textContent = CONFIG.PLACES[placeId].name + 'のハイスコア';
+  updateTitleInfo();
   ui.resultOverlay.classList.remove('hidden');
   play('finish', isNew);
 }
@@ -2854,7 +4159,10 @@ function endGame(reason) {
 function showMissionResult(reason) {
   const m = mission();
   const i = stageIndex;
-  el('mrStage').textContent = 'ステージ' + (i + 1) + '　' + m.name + '（' + m.goalText + '）';
+  el('mrStage').textContent = stageLabel(i) + '　' + m.name + '（' + m.goalText + '）';
+  const pid = placeOf(i);
+  const list = placeMissionIndexes(pid);   // 同じ場所のミッション
+  const pos = list.indexOf(i);             // その場所の中で何番目か（0から）
   el('mrScore').textContent = score;
   const buttons = el('mrButtons');
   buttons.innerHTML = '';
@@ -2875,7 +4183,7 @@ function showMissionResult(reason) {
   if (cleared) {
     stars = countStars().total;
     missionData.stars[i] = Math.max(missionData.stars[i], stars);
-    missionData.unlocked = Math.max(missionData.unlocked, Math.min(i + 2, CONFIG.MISSIONS.length));
+    setUnlocked(pid, Math.min(pos + 2, list.length));
   }
   const saved = saveMissionData();
   el('mrBest').textContent = 'ステージ最高 ' + missionData.best[i] + '点';
@@ -2906,50 +4214,101 @@ function showMissionResult(reason) {
     note(true, '★1 お題クリア');
     note(c.s2, '★2 残り' + m.star2Time + '秒以上でクリア（クリア時 残り' + Math.ceil(clearTimeLeft) + '秒）');
     note(c.s3, '★3 外し' + m.star3Misses + '回以内でクリア（外し ' + misses + '回）');
-    const next = i + 1 < CONFIG.MISSIONS.length;
-    if (next) addBtn('次へ', '', () => { initAudio(); startGame('mission', i + 1); });
+    const next = pos + 1 < list.length;    // 同じ場所に次のステージがあるか
+    if (next) addBtn('次へ', '', () => { initAudio(); startGame('mission', list[pos + 1]); });
     addBtn('もう一回', next ? 'secondary' : '', () => { initAudio(); startGame('mission', i); });
-    addBtn('ステージ選択', 'secondary', showStageSelect);
+    addBtn('ステージ選択', 'secondary', () => showStageSelect(pid));
   } else {
     el('mrTitle').textContent = '失敗…';
     el('mrProgress').textContent = m.unit + ' ' + goalProgress() + '/' + m.goal + ' まで届いた';
     el('mrFailReason').textContent = reason === 'ammo' ? '弾がなくなりました' : '時間切れ';
     // 失敗したときは「もう一回」を大きく。「次へ」は出さない
     addBtn('もう一回', 'huge', () => { initAudio(); startGame('mission', i); });
-    addBtn('ステージ選択', 'secondary small', showStageSelect);
+    addBtn('ステージ選択', 'secondary small', () => showStageSelect(pid));
   }
   ui.missionResultOverlay.classList.remove('hidden');
   if (!cleared) play('finish', false);
 }
 
-// ステージ選択画面をつくって出す
-function showStageSelect() {
+// 場所の選択画面をつくって出す（nextMode：選んだあと 'mission' ならステージ選択へ、'attack' ならすぐ開始）
+function showPlaceSelect(nextMode) {
+  placeMode = nextMode;
   gameState = 'title';
   for (const p of pigeons) removePigeon(p);
   pigeons = [];
   ui.titleOverlay.classList.add('hidden');
+  ui.stageOverlay.classList.add('hidden');
   ui.missionResultOverlay.classList.add('hidden');
   ui.resultOverlay.classList.add('hidden');
+  el('placeTitle').textContent = nextMode === 'mission' ? 'ミッション：場所をえらぶ' : 'スコアアタック：場所をえらぶ';
+  const grid = el('placeGrid');
+  grid.innerHTML = '';
+  for (const id of CONFIG.PLACE_ORDER) {
+    const pl = CONFIG.PLACES[id];
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'place-card';
+    let info;
+    if (nextMode === 'mission') {
+      const list = placeMissionIndexes(id);
+      const got = list.reduce((sum, i) => sum + missionData.stars[i], 0);
+      info = '★ ' + got + ' / ' + list.length * 3;
+    } else {
+      info = 'ハイスコア ' + highScores[id];
+    }
+    b.innerHTML = '<span class="icon" aria-hidden="true"></span><span class="name"></span><span class="desc"></span><span class="info"></span>';
+    b.querySelector('.icon').textContent = pl.icon;
+    b.querySelector('.name').textContent = pl.name;
+    b.querySelector('.desc').textContent = pl.desc;
+    b.querySelector('.info').textContent = info;
+    b.setAttribute('aria-label', pl.name + '、' + pl.desc + '、' + info);
+    b.addEventListener('click', () => {
+      initAudio();
+      if (placeMode === 'mission') showStageSelect(id);
+      else startGame('attack', undefined, id);
+    });
+    grid.appendChild(b);
+  }
+  el('placeOverlay').classList.remove('hidden');
+}
+
+// ステージ選択画面をつくって出す（pid：場所。書かなければ今の場所）
+function showStageSelect(pid) {
+  if (typeof pid !== 'string') pid = placeId;
+  placeMode = 'mission';
+  gameState = 'title';
+  for (const p of pigeons) removePigeon(p);
+  pigeons = [];
+  setPlace(pid);   // 後ろの景色も、その場所にする
+  ui.titleOverlay.classList.add('hidden');
+  el('placeOverlay').classList.add('hidden');
+  ui.missionResultOverlay.classList.add('hidden');
+  ui.resultOverlay.classList.add('hidden');
+  el('stageTitle').textContent = 'ミッション：' + CONFIG.PLACES[pid].name;
   const grid = ui.stageGrid;
   grid.innerHTML = '';
-  CONFIG.MISSIONS.forEach((m, i) => {
-    const open = i < missionData.unlocked;
+  const list = placeMissionIndexes(pid);
+  grid.classList.toggle('few', list.length <= 3);
+  const unlocked = getUnlocked(pid);
+  list.forEach((i, k) => {
+    const m = CONFIG.MISSIONS[i];
+    const open = k < unlocked;
     const b = document.createElement('button');
     b.type = 'button';
     b.className = 'stage-card' + (open ? '' : ' locked');
     const s = missionData.stars[i];
     if (open) {
-      b.innerHTML = '<span class="num">' + (i + 1) + '</span>'
+      b.innerHTML = '<span class="num">' + (k + 1) + '</span>'
         + '<span class="name"></span>'
         + '<span class="stars">' + '★'.repeat(s) + '☆'.repeat(3 - s) + '</span>'
         + '<span class="best">最高 ' + missionData.best[i] + '点</span>';
       b.querySelector('.name').textContent = m.name;
-      b.setAttribute('aria-label', 'ステージ' + (i + 1) + ' ' + m.name + '、星' + s + 'つ、最高' + missionData.best[i] + '点');
+      b.setAttribute('aria-label', stageLabel(i) + ' ' + m.name + '、星' + s + 'つ、最高' + missionData.best[i] + '点');
       b.addEventListener('click', () => { initAudio(); startGame('mission', i); });
     } else {
-      b.innerHTML = '<span class="num">🔒</span><span class="name">ステージ' + (i + 1) + '</span><span class="best">前をクリアで解放</span>';
+      b.innerHTML = '<span class="num">🔒</span><span class="name">' + stageLabel(i) + '</span><span class="best">前をクリアで解放</span>';
       b.disabled = true;
-      b.setAttribute('aria-label', 'ステージ' + (i + 1) + '、まだ開いていません');
+      b.setAttribute('aria-label', stageLabel(i) + '、まだ開いていません');
     }
     grid.appendChild(b);
   });
@@ -2972,7 +4331,9 @@ function resumeGame() {
   ui.gunOverlay.classList.add('hidden');
 }
 
-// ----- 銃の持ち替え（左上の「銃」ボタン）-----
+// ----- 銃の持ち替え（スコープボタンの上の「持ち替え」ボタン）-----
+let downCard = null;          // 指を置いた銃のカード
+let gunOverlayReady = false;  // 選択画面を開いてすぐは、外を押しても閉じない
 function openGunSelect() {
   if (gameState !== 'playing' || paused) return;
   paused = true;            // 選んでいる間は、時間も鳩も止まる
@@ -2980,6 +4341,10 @@ function openGunSelect() {
   activePointers.clear();
   const row = ui.gunRow;
   row.innerHTML = '';
+  downCard = null;
+  // 開いた直後の「指を離す」で閉じてしまわないように、少しだけ待つ
+  gunOverlayReady = false;
+  setTimeout(() => { gunOverlayReady = true; }, 250);
   for (const id of CONFIG.GUN_ORDER) {
     const g = CONFIG.GUNS[id];
     const left = ammoBy[id] || 0;
@@ -2993,7 +4358,14 @@ function openGunSelect() {
     if (left <= 0) {
       b.disabled = true;
     } else {
-      b.addEventListener('click', () => { switchGun(id); resumeGame(); });
+      // 同じカードの上で押して離したら選ぶ（click より確実に反応する）
+      b.addEventListener('pointerdown', (e) => { downCard = b; });
+      b.addEventListener('pointerup', (e) => {
+        if (downCard !== b) return;
+        downCard = null;
+        switchGun(id); resumeGame();
+      });
+      b.addEventListener('click', (e) => { if (e.detail === 0) { switchGun(id); resumeGame(); } });
     }
     b.setAttribute('aria-label', g.name + '、' + (left > 0 ? '残り' + left + '発' : '弾切れ') + (id === gunId ? '、今持っている銃' : ''));
     row.appendChild(b);
@@ -3042,9 +4414,10 @@ function updateZoom() {
 }
 
 // カメラの向きを反映する（sx, sy は撃ったときのゆれ）
+// quakeX, quakeY は火山の地震で照準がぶれる量（撃つ向きにも効く）
 function applyCamera(sx, sy) {
-  camera.rotation.y = yaw + sx;
-  camera.rotation.x = pitch + sy;
+  camera.rotation.y = yaw + sx + quakeX;
+  camera.rotation.x = pitch + sy + quakeY;
   camera.updateMatrixWorld();
 }
 
@@ -3074,6 +4447,8 @@ function update(realDt) {
     slowTimer -= realDt;
     dt = realDt * CONFIG.SLOW_RATE;
   }
+  // 場所の仕掛け（森の葉のゆれ・火山の噴火）。一時停止中は止める
+  if (!(gameState === 'playing' && paused)) updateGimmick(dt, gameState === 'playing');
   if (gameState !== 'playing') {
     // タイトル・結果画面では、街をゆっくり見わたす
     titleTime += dt;
@@ -3112,6 +4487,13 @@ function update(realDt) {
     spawnFlock();
     const m = mode === 'mission' ? mission() : null;
     flockTimer = m && m.flockInterval ? m.flockInterval : CONFIG.FLOCK_INTERVAL;
+  }
+  for (let i = parrotRespawnTimers.length - 1; i >= 0; i--) {
+    parrotRespawnTimers[i] -= dt;
+    if (parrotRespawnTimers[i] <= 0) {
+      parrotRespawnTimers.splice(i, 1);
+      spawnPigeon('stand', true, 'parrot');
+    }
   }
   for (let i = fastRespawnTimers.length - 1; i >= 0; i--) {
     fastRespawnTimers[i] -= dt;
@@ -3199,7 +4581,8 @@ function updateUI(force) {
   const g = gun();
   if (force || lastShown.ammo !== ammo || lastShown.gun !== gunId) {
     ui.ammoText.textContent = g.name + ' 弾 ' + ammo;
-    const full = mode === 'mission' ? g.ammoMission : g.ammoAttack;
+    el('gunBtnName').textContent = g.name;
+    const full = fullAmmo(gunId);
     ui.ammoText.classList.toggle('warn', ammo <= Math.max(2, Math.round(full * 0.2)));
   }
   if (force || lastShown.score !== score) ui.scoreText.textContent = '点 ' + score;
@@ -3398,7 +4781,7 @@ function drawFloatTexts() {
     octx.lineWidth = 5;
     octx.strokeStyle = 'rgba(0,0,0,0.65)';
     octx.strokeText(t.text, x, y);
-    octx.fillStyle = t.big ? '#ff9d2e' : '#ffd24a';
+    octx.fillStyle = t.bad ? '#ff5a5a' : t.big ? '#ff9d2e' : '#ffd24a';
     octx.fillText(t.text, x, y);
   }
   octx.globalAlpha = 1;
@@ -3552,13 +4935,27 @@ ui.fireBtn.addEventListener('pointercancel', releaseFire);
 ui.fireBtn.addEventListener('lostpointercapture', releaseFire);
 
 // 銃の持ち替え
-el('gunBtn').addEventListener('click', openGunSelect);
-el('gunCloseBtn').addEventListener('click', () => { initAudio(); resumeGame(); });
+// 押した瞬間に開く（指を離すのを待たない。照準をドラッグ中の2本目の指でも反応する）
+el('gunBtn').addEventListener('pointerdown', (e) => {
+  e.preventDefault();
+  e.stopPropagation();
+  openGunSelect();
+});
+// キーボードや読み上げ機能で押したとき（pointerdown が来ない操作）にも開く
+el('gunBtn').addEventListener('click', (e) => { if (e.detail === 0) openGunSelect(); });
+// 銃の選択画面：パネルの外の暗いところを押しても閉じる
+ui.gunOverlay.addEventListener('pointerup', (e) => {
+  if (e.target === ui.gunOverlay && gunOverlayReady) resumeGame();
+});
+// 「とじる」も、離した瞬間に確実に反応させる
+el('gunCloseBtn').addEventListener('pointerup', () => { if (gunOverlayReady) { initAudio(); resumeGame(); } });
+el('gunCloseBtn').addEventListener('click', (e) => { if (e.detail === 0) { initAudio(); resumeGame(); } });
 
 // タイトル：ミッション・スコアアタックを押したときに、音の準備もする（スマホのルールのため）
-el('missionBtn').addEventListener('click', () => { initAudio(); showStageSelect(); });
-el('attackBtn').addEventListener('click', () => { initAudio(); startGame('attack'); });
-el('stageBackBtn').addEventListener('click', showTitle);
+el('missionBtn').addEventListener('click', () => { initAudio(); showPlaceSelect('mission'); });
+el('attackBtn').addEventListener('click', () => { initAudio(); showPlaceSelect('attack'); });
+el('stageBackBtn').addEventListener('click', () => showPlaceSelect('mission'));
+el('placeBackBtn').addEventListener('click', showTitle);
 el('retryBtn').addEventListener('click', () => { initAudio(); startGame('attack'); });
 el('resumeBtn').addEventListener('click', () => { initAudio(); resumeGame(); });
 const toggleSound = () => {
@@ -3574,7 +4971,9 @@ el('toTitleBtn').addEventListener('click', showTitle);
 // タイトルのミッションボタンに、集めた星の数を出す
 function updateTitleInfo() {
   const got = missionData.stars.reduce((a, b) => a + b, 0);
-  el('titleStars').textContent = got > 0 ? '★ ' + got + ' / ' + CONFIG.MISSIONS.length * 3 + '　ステージ' + missionData.unlocked + 'まで解放' : '5つのお題に挑戦';
+  el('titleStars').textContent = got > 0 ? '★ ' + got + ' / ' + CONFIG.MISSIONS.length * 3 + '　4つの場所' : '4つの場所で ' + CONFIG.MISSIONS.length + 'のお題に挑戦';
+  // スコアアタックは、3つの場所のうちいちばん高い点を出す
+  ui.titleHigh.textContent = Math.max(...CONFIG.PLACE_ORDER.map((id) => highScores[id]));
 }
 
 function showTitle() {
@@ -3585,6 +4984,7 @@ function showTitle() {
   ui.resultOverlay.classList.add('hidden');
   ui.missionResultOverlay.classList.add('hidden');
   ui.stageOverlay.classList.add('hidden');
+  el('placeOverlay').classList.add('hidden');
   ui.titleOverlay.classList.remove('hidden');
 }
 
@@ -3634,16 +5034,17 @@ function loop(now) {
 
 el('howtoTime').textContent = CONFIG.TIME_LIMIT;
 updateTitleInfo();
-ui.titleHigh.textContent = highScore;
 updateSoundButton();
-buildCity();
+setPlace('city');   // 最初は街（森・火山は、はじめて選んだときに作る）
 resize();
 requestAnimationFrame(loop);
 
 // 動作確認用に中身をのぞけるようにする（遊ぶのには関係なし）
 window.__game = {
   get pigeons() { return pigeons; },
-  get state() { return { score, hits, shots, ammo, reloadTimer, gameState, yaw, pitch, mode, stageIndex, gunId, ammoBy, misses, headshots, flyingKills, goldKills, flockKills, cleared, timeLeft, paused }; },
+  get penalties() { return penalties; },
+  get parkParts() { return parkParts; },
+  get state() { return { wheelKills, score, hits, shots, ammo, reloadTimer, gameState, yaw, pitch, mode, stageIndex, gunId, ammoBy, misses, headshots, flyingKills, goldKills, flockKills, cleared, timeLeft, paused }; },
   get missionData() { return missionData; },
   switchGun, fire, spawnFlock, spawnGold, openGunSelect,
   setFiring(v) { firing = v; if (v) { burstShots = 0; burstHit = false; } else endBurst(); },
@@ -3652,7 +5053,9 @@ window.__game = {
     yaw = Math.atan2(-d.x, -d.z);
     pitch = Math.atan2(d.y, Math.hypot(d.x, d.z));
   },
-  hitCenter, perches,
+  hitCenter, perches, setPlace, eruptVolcano,
+  get calls() { return renderer.info.render.calls; }, // 1コマで描いている回数（重さの目安）
+  get place() { return { placeId, quakeX, quakeY, forest: forestParts && { gust: forestParts.gust, clumps: forestParts.clumps.length }, volcano: volcanoParts && { phase: volcanoParts.phase, timer: volcanoParts.timer, ash: volcanoParts.ash }, perches: perches.length, collidables: collidables.length }; },
   occluded(p) { // カメラから鳩が建物などで隠れているか
     const c = hitCenter(p), dir = c.clone().sub(CAM_POS);
     const rc = new THREE.Raycaster(CAM_POS.clone(), dir.clone().normalize());
